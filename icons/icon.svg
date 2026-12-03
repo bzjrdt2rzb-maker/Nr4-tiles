@@ -1,37 +1,42 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#b3cdf6"/>
-      <stop offset="1" stop-color="#5b7fc0"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4F46E5"/>
+      <stop offset="1" stop-color="#1E1B4B"/>
     </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.5">
+      <stop offset="0" stop-color="#A5B4FC" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#A5B4FC" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="snow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D6E2FA"/></linearGradient>
+    <linearGradient id="forest" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4ADE80"/><stop offset="1" stop-color="#16A34A"/></linearGradient>
+    <linearGradient id="sideL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15803D"/><stop offset="1" stop-color="#14532D"/></linearGradient>
+    <linearGradient id="sideF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#166534"/><stop offset="1" stop-color="#052E16"/></linearGradient>
+    <linearGradient id="sideS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#94A3B8"/><stop offset="1" stop-color="#475569"/></linearGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#sky)"/>
-  <g fill="#ffffff" opacity=".75">
-    <circle cx="70" cy="80" r="7"/><circle cx="440" cy="70" r="9"/><circle cx="455" cy="200" r="5"/>
-    <circle cx="52" cy="230" r="5"/><circle cx="120" cy="40" r="4"/><circle cx="395" cy="120" r="4"/>
-  </g>
-  <g transform="translate(256 262) scale(0.86) translate(-256 -268)">
-    <!-- Seiten (Dicke) -->
-    <polygon points="100,340 256,430 256,470 100,380" fill="#2a6640"/>
-    <polygon points="256,430 412,340 412,380 256,470" fill="#8f9db0"/>
-    <!-- Oberseite: halb Wald, halb Schnee -->
-    <polygon points="256,70 100,160 100,340 256,430" fill="#4d9a62"/>
-    <polygon points="256,70 412,160 412,340 256,430" fill="#eef5fc"/>
-    <polygon points="256,70 412,160 412,340 256,430 256,70" fill="none" stroke="#ffffff" stroke-width="6" stroke-linejoin="round"/>
-    <polygon points="256,70 100,160 100,340 256,430 256,70" fill="none" stroke="#ffffff" stroke-width="6" stroke-linejoin="round"/>
-    <!-- Berg -->
-    <polygon points="268,345 342,160 342,345" fill="#a4b1c4"/>
-    <polygon points="342,160 410,335 342,345" fill="#7c8ba1"/>
-    <polygon points="342,160 314,230 330,220 342,236 342,160" fill="#ffffff"/>
-    <polygon points="342,160 342,236 356,222 370,232" fill="#dbe6f3"/>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="112" fill="url(#glow)"/>
+  <g transform="translate(0 46)">
+    <ellipse cx="256" cy="362" rx="180" ry="22" fill="#0B0A2A" opacity=".55" filter="url(#soft)"/>
+    <!-- Seiten -->
+    <polygon points="81,220 168.5,303.4 168.5,349.4 81,266" fill="url(#sideL)"/>
+    <polygon points="168.5,303.4 343.5,303.4 343.5,349.4 168.5,349.4" fill="url(#sideF)"/>
+    <polygon points="343.5,303.4 431,220 431,266 343.5,349.4" fill="url(#sideS)"/>
+    <!-- Oberseite: halb Schnee, halb Wald -->
+    <polygon points="168.5,136.6 343.5,136.6 431,220 343.5,303.4" fill="url(#snow)"/>
+    <polygon points="343.5,303.4 168.5,303.4 81,220 168.5,136.6" fill="url(#forest)"/>
+    <!-- kleiner Berg -->
+    <polygon points="208,152 246,84 246,162" fill="#E0E7FF"/>
+    <polygon points="246,84 282,146 246,162" fill="#A5B4FC"/>
+    <!-- großer Berg -->
+    <polygon points="262,176 322,46 322,196" fill="#C7D2FE"/>
+    <polygon points="322,46 382,168 322,196" fill="#818CF8"/>
+    <polygon points="322,46 299,94 312,88 322,102" fill="#FFFFFF"/>
+    <polygon points="322,46 322,102 333,88 346,94" fill="#E0E7FF"/>
     <!-- Tannen -->
-    <rect x="157" y="298" width="16" height="28" fill="#6b4a33"/>
-    <polygon points="118,305 165,205 212,305" fill="#2e7d4f"/>
-    <polygon points="132,250 165,170 198,250" fill="#3a9460"/>
-    <polygon points="165,170 152,202 178,202" fill="#ffffff"/>
-    <rect x="216" y="340" width="12" height="22" fill="#6b4a33"/>
-    <polygon points="190,345 222,272 254,345" fill="#276b45"/>
-    <polygon points="200,305 222,245 244,305" fill="#348a57"/>
-    <polygon points="222,245 213,268 231,268" fill="#ffffff"/>
+    <polygon points="128,252 148,196 168,252" fill="#14532D"/>
+    <polygon points="172,284 191,232 210,284" fill="#166534"/>
+    <polygon points="216,282 234,236 252,282" fill="#14532D"/>
   </g>
 </svg>

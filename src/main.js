@@ -681,14 +681,15 @@ function rebuildGhost() {
   const touchGhost = !!(ghostHex && lastPointerType !== 'mouse' && G && !G.over);
   $('btnPlace').classList.toggle('hidden', !touchGhost);
   $('btnCancel').classList.toggle('hidden', !touchGhost);
-  $('btnRotate').classList.toggle('hidden', touchGhost);
   if (!G || G.over || !ghostHex) return;
   const piece = G.queue[0];
   const res = validate(piece, ghostHex[0], ghostHex[1], G.rot);
   const g = new THREE.Group();
+  ghostCenter = hexToWorld(ghostHex[0], ghostHex[1]);
   for (const c of res.cells) {
     ghostSet.add(key(c.q, c.r));
-    const { x, z } = hexToWorld(c.q, c.r);
+    const w = hexToWorld(c.q, c.r);
+    const x = w.x - ghostCenter.x, z = w.z - ghostCenter.z;
     let sides;
     if (piece.kind === 'blueprint') sides = specSides('slot');
     else sides = specSides(c.spec);
@@ -717,7 +718,8 @@ function rebuildGhost() {
   // grüne/rote Markierungen an jeder Kante zum bestehenden Land
   if (res.ok) {
     for (const e of res.edges) {
-      const { x, z } = hexToWorld(e.q, e.r);
+      const w = hexToWorld(e.q, e.r);
+      const x = w.x - ghostCenter.x, z = w.z - ghostCenter.z;
       const o = hexToWorld(DIRS[e.d][0], DIRS[e.d][1]);
       const bar = new THREE.Mesh(edgeBarGeo, e.match ? edgeOkMat : edgeBadMat);
       bar.position.set(x + o.x * 0.47, LAND_H + 0.05, z + o.z * 0.47);
@@ -730,6 +732,8 @@ function rebuildGhost() {
 }
 
 let shakeT = 0;
+let ghostCenter = { x: 0, z: 0 };
+let twistVis = 0; // sichtbare Zwischendrehung beim Drehen mit zwei Fingern
 function shakeGhost() { shakeT = 0.35; }
 
 // ---------------- Effekte ----------------
@@ -944,6 +948,19 @@ function hexAt(clientX, clientY) {
   const p = groundAt(clientX, clientY);
   return p ? worldToHex(p.x, p.z) : null;
 }
+const ghostPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(LAND_H + 0.3));
+function onGhost(clientX, clientY) {
+  if (!ghostHex) return false;
+  const h = hexAt(clientX, clientY);
+  if (h && ghostSet.has(key(h[0], h[1]))) return true;
+  const r = dom.getBoundingClientRect();
+  ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const p = new THREE.Vector3();
+  if (!raycaster.ray.intersectPlane(ghostPlane, p)) return false;
+  const g = worldToHex(p.x, p.z);
+  return ghostSet.has(key(g[0], g[1]));
+}
 
 const pointers = new Map();
 let mode = null;      // 'tap' | 'orbitTap' | 'pan' | 'orbit' | 'ghost' | 'gesture' | 'idle'
@@ -956,8 +973,9 @@ function midAndSpan() {
 }
 function startGesture() {
   const m = midAndSpan();
-  start = { ...m, dist: rig.dist, prevAng: m.ang, twist: 0, anchor: groundAt(m.mx, m.my) };
-  mode = 'gesture';
+  start = { ...m, dist: rig.dist, prevAng: m.ang, twist: 0, total: 0, anchor: groundAt(m.mx, m.my) };
+  // mit Vorschau: erst erkennen, ob gedreht oder gezoomt wird
+  mode = ghostHex && lastPointerType !== 'mouse' ? 'decide' : 'gesture';
 }
 const normAng = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -970,7 +988,7 @@ dom.addEventListener('pointerdown', (e) => {
   rig.tTarget.copy(rig.target); rig.tDist = rig.dist; rig.tAz = rig.az; rig.tPolar = rig.polar;
   if (pointers.size === 1) {
     const h = hexAt(e.clientX, e.clientY);
-    start = { x: e.clientX, y: e.clientY, hex: h, ghost: ghostHex ? [...ghostHex] : null, onGhost: !!(h && ghostSet.has(key(h[0], h[1])) && e.pointerType !== 'mouse') };
+    start = { x: e.clientX, y: e.clientY, hex: h, ghost: ghostHex ? [...ghostHex] : null, onGhost: e.pointerType !== 'mouse' && onGhost(e.clientX, e.clientY) };
     mode = e.pointerType === 'mouse' && e.button === 2 ? 'orbitTap' : 'tap';
   } else if (pointers.size === 2) {
     startGesture();
@@ -1019,18 +1037,27 @@ dom.addEventListener('pointermove', (e) => {
       const nh = [start.ghost[0] + h[0] - start.hex[0], start.ghost[1] + h[1] - start.hex[1]];
       if (!ghostHex || nh[0] !== ghostHex[0] || nh[1] !== ghostHex[1]) { ghostHex = nh; rebuildGhost(); }
     }
+  } else if ((mode === 'decide' || mode === 'twist') && pointers.size === 2) {
+    const m = midAndSpan();
+    const da = normAng(m.ang - start.prevAng);
+    start.prevAng = m.ang;
+    start.total += da;
+    if (mode === 'decide') {
+      const scale = Math.abs(Math.log(m.d / Math.max(20, start.d)));
+      const moved = Math.hypot(m.mx - start.mx, m.my - start.my);
+      if (Math.abs(start.total) > 0.12) { mode = 'twist'; start.twist = start.total; }
+      else if (scale > 0.15 || moved > 30) { mode = 'gesture'; start.noRotate = true; start.prevAng = m.ang; }
+    } else {
+      // Teil dreht sich sichtbar mit den Fingern und rastet in 60°-Schritten ein
+      start.twist += da;
+      while (Math.abs(start.twist) > 0.5236) { const s = Math.sign(start.twist); rotatePiece(s); start.twist -= s * 1.0472; }
+    }
   } else if (mode === 'gesture' && pointers.size === 2) {
     const m = midAndSpan();
     rig.dist = rig.tDist = clampDist(start.dist * (start.d / Math.max(20, m.d)));
     const da = normAng(m.ang - start.prevAng);
     start.prevAng = m.ang;
-    if (ghostHex && lastPointerType !== 'mouse') {
-      // mit zwei Fingern drehen = Teil drehen (in 60°-Schritten)
-      start.twist += da;
-      if (Math.abs(start.twist) > 0.55) { const s = Math.sign(start.twist); rotatePiece(s); start.twist -= s * 1.047; }
-    } else {
-      rig.az = rig.tAz = rig.az + da;
-    }
+    if (!start.noRotate) rig.az = rig.tAz = rig.az + da;
     updateCamera();
     if (start.anchor) {
       const g = groundAt(m.mx, m.my);
@@ -1069,7 +1096,7 @@ function handleTap(e) {
   const h = hexAt(e.clientX, e.clientY);
   if (!h) return;
   if (e.pointerType === 'mouse') { ghostHex = h; tryPlace(); return; }
-  if (ghostHex && ghostSet.has(key(h[0], h[1]))) rotatePiece(1);
+  if (ghostHex && onGhost(e.clientX, e.clientY)) rotatePiece(1);
   else { ghostHex = h; rebuildGhost(); }
 }
 
@@ -1118,7 +1145,10 @@ renderer.setAnimationLoop(() => {
   if (vis.ghost) {
     let ox = 0;
     if (shakeT > 0) { shakeT -= dt; ox = Math.sin(shakeT * 60) * 0.12; }
-    vis.ghost.position.set(ox, 0.3 + Math.sin(time * 4) * 0.05, 0);
+    vis.ghost.position.set(ghostCenter.x + ox, 0.3 + Math.sin(time * 4) * 0.05, ghostCenter.z);
+    const tw = mode === 'twist' && start ? start.twist : 0;
+    twistVis += (tw - twistVis) * (1 - Math.exp(-dt * 25));
+    vis.ghost.rotation.y = -twistVis;
     ghostRainbowMats.forEach((m) => m.color.setHSL((time * 0.4) % 1, 0.8, 0.7));
   }
   for (const g of vis.bps.values()) for (const o of g.children) if (o.isSprite) o.position.y = (o.userData.bob === 0 ? 1.6 : 0.75) + Math.sin(time * 2.5 + o.userData.bob) * 0.08;
