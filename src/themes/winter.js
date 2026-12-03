@@ -99,7 +99,7 @@ function decoRock(b, rng, top) {
   }
 }
 
-// ---------- Super-Gebäude ----------
+// ---------- Super-Landschaften (Bauplan aus einer Feldart) ----------
 // pts: [{x, z, type, top}] relativ zum Schwerpunkt des Bauplans
 
 const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) < 1.9;
@@ -124,35 +124,6 @@ function tower(b, x, y, z, roofC, rng) {
   for (let i = 0; i < 3; i++) {
     const a = rng() * Math.PI * 2;
     b.add('box', '#3a3530', x + Math.cos(a) * 0.31, y + 0.45 + i * 0.15, z + Math.sin(a) * 0.31, 0.06, 0.1, 0.06, -a);
-  }
-}
-
-function buildCastle(b, pts, rng) {
-  const stone = '#c2bcb0';
-  for (const [a, c] of adjacentPairs(pts)) {
-    segment(b, a.x, a.z, c.x, c.z, a.top, 0.26, 0.6, stone);
-    const n = 7;
-    for (let i = 0; i < n; i++) {
-      const t = (i + 0.5) / n;
-      const x = a.x + (c.x - a.x) * t, z = a.z + (c.z - a.z) * t;
-      b.add('box', '#aaa498', x, a.top + 0.6, z, 0.13, 0.12, 0.28, -Math.atan2(c.z - a.z, c.x - a.x));
-    }
-  }
-  for (const p of pts) {
-    if (p.type === 'village') {
-      b.add('box', stone, p.x, p.top, p.z, 0.8, 1.35, 0.8, 0.3);
-      b.add('cone4', '#d9a54a', p.x, p.top + 1.35, p.z, 1.15, 0.75, 1.15, 0.3 + Math.PI / 4);
-      for (let i = 0; i < 4; i++) {
-        const w = loc(p.x, p.z, 0.3, -0.2 + (i % 2) * 0.4, 0.405);
-        b.add('box', '#ffd45e', w.x, p.top + 0.55 + Math.floor(i / 2) * 0.35, w.z, 0.1, 0.14, 0.02, 0.3);
-      }
-      const g = loc(p.x, p.z, 0.3, 0, 0.41);
-      b.add('box', '#5a4636', g.x, p.top, g.z, 0.24, 0.32, 0.03, 0.3);
-      b.add('cyl6', '#555', p.x, p.top + 2.0, p.z, 0.03, 0.4, 0.03);
-      b.add('box', '#3f6bd9', p.x + 0.11, p.top + 2.25, p.z, 0.2, 0.12, 0.015);
-    } else {
-      tower(b, p.x, p.top, p.z, '#d9a54a', rng);
-    }
   }
 }
 
@@ -184,162 +155,139 @@ function buildIcePalace(b, pts, rng) {
   }
 }
 
-function buildLighthouse(b, pts, rng) {
-  const v = pts.find((p) => p.type === 'village');
-  for (const w of pts.filter((p) => p.type === 'water')) {
-    const dx = w.x - v.x, dz = w.z - v.z;
-    segment(b, v.x + dx * 0.25, v.z + dz * 0.25, v.x + dx * 0.8, v.z + dz * 0.8, 0.22, 0.28, 0.06, '#8a6244');
-    for (const t of [0.45, 0.75]) b.add('cyl6', '#6b4a33', v.x + dx * t, 0.05, v.z + dz * t + 0.12, 0.05, 0.2, 0.05);
-    const ry = rng() * 6;
-    const bp = loc(w.x, w.z, 0, 0.25, -0.15);
-    b.add('box', pick(rng, ['#c94a3a', '#3f6bd9', '#e0954a']), bp.x, w.top - 0.02, bp.z, 0.2, 0.09, 0.45, ry);
-    const c = loc(bp.x, bp.z, ry, 0, -0.06);
-    b.add('box', '#f5f5f5', c.x, w.top + 0.07, c.z, 0.14, 0.1, 0.16, ry);
-  }
-  b.add('rock', '#9aa6b8', v.x, v.top, v.z, 0.9, 0.35, 0.9);
-  const segs = 5;
-  for (let i = 0; i < segs; i++) {
-    const w = 0.5 - i * 0.04;
-    b.add('cyl8', i % 2 ? '#ffffff' : '#e04848', v.x, v.top + 0.12 + i * 0.3, v.z, w, 0.3, w);
-  }
-  const top = v.top + 0.12 + segs * 0.3;
-  b.add('cyl8', '#33363d', v.x, top, v.z, 0.48, 0.05, 0.48);
-  b.add('cyl8', '#fff3a0', v.x, top + 0.05, v.z, 0.28, 0.24, 0.28);
-  b.add('cone8', '#e04848', v.x, top + 0.29, v.z, 0.38, 0.28, 0.38);
-  house(b, v.x - 0.4, v.top, v.z + 0.32, 0.34, 0.3, 0.25, 0.5, '#eef0f6');
+
+// Punkt im lokalen Objektraum: erst um z kippen (tilt), dann um y drehen (ry)
+function tf(x, y, z, ry, tilt, lx, ly, lz) {
+  const X = lx * Math.cos(tilt) - ly * Math.sin(tilt);
+  const Y = lx * Math.sin(tilt) + ly * Math.cos(tilt);
+  return { x: x + X * Math.cos(ry) + lz * Math.sin(ry), y: y + Y, z: z - X * Math.sin(ry) + lz * Math.cos(ry) };
 }
 
-function buildCity(b, pts, rng) {
-  const cols = ['#f08a4b', '#3b4370', '#d9544f', '#f2c14e', '#5a6fb0', '#8a5aa6'];
+function orca(b, x, y, z, ry, tilt, s) {
+  const black = '#1b2130', white = '#f4f7fb';
+  const part = (name, col, lx, ly, lz, sx, sy, sz) => {
+    const p = tf(x, y, z, ry, tilt, lx * s, ly * s, lz * s);
+    b.add(name, col, p.x, p.y, p.z, sx * s, sy * s, sz * s, ry, 0, tilt);
+  };
+  part('sphere', black, 0, 0, 0, 0.85, 0.3, 0.32);
+  part('sphere', white, 0.05, -0.07, 0, 0.62, 0.17, 0.25);
+  part('sphere', white, 0.27, 0.05, 0.11, 0.13, 0.06, 0.05);
+  part('sphere', white, 0.27, 0.05, -0.11, 0.13, 0.06, 0.05);
+  part('cone4', black, -0.02, 0.1, 0, 0.12, 0.32, 0.05);
+  part('box', black, -0.46, -0.015, 0, 0.12, 0.03, 0.3);
+}
+
+function buildOrcaBay(b, pts, rng) {
+  // Eisschollen mit Robben
   for (const p of pts) {
-    if (p.type === 'forest') {
-      b.add('cyl8', '#5aa7e0', p.x, p.top, p.z, 0.55, 0.03, 0.4);
-      for (const [x, z] of [[-0.4, -0.25], [0.4, -0.2], [-0.3, 0.35], [0.35, 0.35]]) roundTree(b, p.x + x, p.top, p.z + z, 0.7 + rng() * 0.3, pick(rng, ['#3f9a55', '#4caf63', '#2f7d4f']));
-      b.add('box', '#8a6244', p.x, p.top, p.z + 0.4, 0.25, 0.06, 0.08);
-      continue;
-    }
-    const spots = [[-0.28, -0.2], [0.28, -0.18], [0, 0.3]];
-    for (const [sx, sz] of spots) {
-      const w = 0.34 + rng() * 0.14, h = 0.9 + rng() * 1.5;
-      const x = p.x + sx, z = p.z + sz, c = pick(rng, cols);
-      b.add('box', c, x, p.top, z, w, h, w);
-      for (let y = 0.2; y < h - 0.12; y += 0.24) b.add('box', '#ffd86b', x, p.top + y, z, w + 0.02, 0.06, w + 0.02);
-      b.add('box', '#f5faff', x, p.top + h, z, w * 0.9, 0.05, w * 0.9);
-      if (rng() < 0.5) b.add('box', '#666', x, p.top + h, z, 0.08, 0.2, 0.08);
+    if (rng() < 0.7) {
+      const [x, z] = inHex(rng, 0.45);
+      const w = 0.35 + rng() * 0.2;
+      b.add('cyl8', '#eef6ff', p.x + x, p.top - 0.02, p.z + z, w, 0.06, w * 0.8, rng() * 6);
+      b.add('sphere', '#8c96a6', p.x + x, p.top + 0.06, p.z + z, 0.16, 0.1, 0.1, rng() * 6);
     }
   }
+  // springender Orca in der Mitte mit Platscher
+  const ry = rng() * Math.PI * 2;
+  orca(b, 0, pts[0].top + 0.55, 0, ry, 0.55, 0.9);
+  const sp = tf(0, pts[0].top, 0, ry, 0, -0.35, 0, 0);
+  b.add('cyl8', '#ffffff', sp.x, pts[0].top - 0.01, sp.z, 0.45, 0.03, 0.45);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    b.add('sphere', '#ffffff', sp.x + Math.cos(a) * 0.2, pts[0].top + 0.04 + rng() * 0.12, sp.z + Math.sin(a) * 0.2, 0.07);
+  }
+  // schwimmende Orcas (nur Rücken und Finne über Wasser)
+  for (const p of pts.slice(1)) orca(b, p.x * 0.85, p.top - 0.05, p.z * 0.85, rng() * Math.PI * 2, 0, 0.7);
 }
 
-function buildSawmill(b, pts, rng) {
+function buildCastle(b, pts, rng) {
+  const stone = '#c2bcb0';
+  for (const [a, c] of adjacentPairs(pts)) {
+    segment(b, a.x, a.z, c.x, c.z, a.top, 0.26, 0.6, stone);
+    for (let i = 0; i < 7; i++) {
+      const t = (i + 0.5) / 7;
+      b.add('box', '#aaa498', a.x + (c.x - a.x) * t, a.top + 0.6, a.z + (c.z - a.z) * t, 0.13, 0.12, 0.28, -Math.atan2(c.z - a.z, c.x - a.x));
+    }
+  }
+  for (const p of pts) tower(b, p.x, p.top, p.z, '#d9a54a', rng);
+  // Bergfried im Innenhof
+  const top = pts[0].top;
+  b.add('box', stone, 0, top, 0, 0.7, 1.5, 0.7, 0.3);
+  b.add('cone4', '#4f6fd0', 0, top + 1.5, 0, 1.0, 0.8, 1.0, 0.3 + Math.PI / 4);
+  for (let i = 0; i < 4; i++) {
+    const w = loc(0, 0, 0.3, -0.16 + (i % 2) * 0.32, 0.355);
+    b.add('box', '#ffd45e', w.x, top + 0.6 + Math.floor(i / 2) * 0.4, w.z, 0.1, 0.15, 0.02, 0.3);
+  }
+  b.add('cyl6', '#555', 0, top + 2.2, 0, 0.03, 0.45, 0.03);
+  b.add('box', '#d94a4a', 0.12, top + 2.48, 0, 0.22, 0.13, 0.015);
+  // Häuser vor den Mauern
   for (const p of pts) {
-    if (p.type === 'forest') {
-      for (const [x, z] of [[-0.35, -0.25], [0.3, -0.3], [-0.25, 0.35], [0.38, 0.25], [0, 0]]) pine(b, p.x + x, p.top, p.z + z, 0.55 + rng() * 0.3, rng);
-      for (let i = 0; i < 2; i++) {
-        const [x, z] = inHex(rng, 0.55);
-        b.add('cyl8', '#a8744a', p.x + x, p.top, p.z + z, 0.12, 0.08, 0.12);
-      }
-      continue;
-    }
-    b.add('box', '#8b5a3c', p.x - 0.1, p.top, p.z, 0.9, 0.5, 0.55, 0.2);
-    b.add('roof', WHITE, p.x - 0.1, p.top + 0.5, p.z, 1.0, 0.35, 0.62, 0.2 + Math.PI / 2);
-    const w = loc(p.x - 0.1, p.z, 0.2, 0, 0.28);
-    b.add('box', '#ffd45e', w.x, p.top + 0.2, w.z, 0.12, 0.12, 0.02, 0.2);
-    // Sägeblatt
-    b.add('cyl8', '#c7ccd4', p.x + 0.42, p.top + 0.05, p.z + 0.2, 0.42, 0.03, 0.42, 0.2, Math.PI / 2);
-    // Holzstapel
-    for (let row = 0; row < 3; row++) {
-      for (let i = 0; i < 3 - row; i++) {
-        b.add('cyl8', '#b07a4a', p.x + 0.0 + (i - (2 - row) / 2) * 0.13, p.top + 0.06 + row * 0.11, p.z + 0.48, 0.12, 0.45, 0.12, 0, 0, Math.PI / 2);
-      }
-    }
+    const ry = Math.atan2(p.x, p.z);
+    const h = loc(p.x, p.z, 0, p.x * 0.35, p.z * 0.35);
+    house(b, h.x, p.top, h.z, 0.26, 0.24, 0.22, ry, pick(rng, HOUSE_COLORS));
   }
 }
 
-function buildObservatory(b, pts, rng) {
-  for (const p of pts) {
-    if (p.type === 'rock') {
-      mountain(b, p.x, p.top, p.z, 1.3, 1.25 + rng() * 0.4, rng() * 6);
-      continue;
-    }
-    b.add('cyl8', '#eef0f6', p.x, p.top, p.z, 0.8, 0.5, 0.8);
-    b.add('sphere', '#c9d3e0', p.x, p.top + 0.5, p.z, 0.8);
-    b.add('box', '#2b2f3a', p.x, p.top + 0.7, p.z + 0.1, 0.12, 0.2, 0.35, 0, -0.6);
-    b.add('cyl8', '#3b4370', p.x, p.top + 0.75, p.z + 0.2, 0.09, 0.45, 0.09, 0, 0.9);
-    for (let i = 0; i < 3; i++) b.add('box', '#ffd45e', p.x + Math.cos(i * 2) * 0.4, p.top + 0.22, p.z + Math.sin(i * 2) * 0.4, 0.06, 0.1, 0.06, -i * 2);
-  }
-}
-
-function buildSkiJump(b, pts, rng) {
-  const rock = pts.find((p) => p.type === 'rock');
-  const snow = pts.filter((p) => p.type !== 'rock');
-  const far = snow.reduce((a, c) => (Math.hypot(c.x - rock.x, c.z - rock.z) > Math.hypot(a.x - rock.x, a.z - rock.z) ? c : a));
-  mountain(b, rock.x, rock.top, rock.z, 1.5, 1.6, rng() * 6);
-  const dx = far.x - rock.x, dz = far.z - rock.z, L = Math.hypot(dx, dz);
-  const ux = dx / L, uz = dz / L;
-  const sx = rock.x + ux * 0.15, sz = rock.z + uz * 0.15, sy = rock.top + 1.45;
-  const ex = far.x - ux * 0.15, ez = far.z - uz * 0.15, ey = far.top + 0.35;
-  const h = Math.hypot(ex - sx, ez - sz);
-  const ry = -Math.atan2(ez - sz, ex - sx);
-  const rz = Math.atan2(ey - sy, h);
-  const len = Math.hypot(h, ey - sy);
-  b.add('box', '#e8eef8', (sx + ex) / 2, (sy + ey) / 2 - 0.03, (sz + ez) / 2, len, 0.06, 0.36, ry, 0, rz);
-  b.add('box', '#d94a4a', (sx + ex) / 2, (sy + ey) / 2 + 0.03, (sz + ez) / 2, len, 0.04, 0.03, ry, 0, rz);
-  for (let i = 1; i < 5; i++) {
-    const t = i / 5;
+function buildSkiStation(b, pts, rng) {
+  // pts: Linie aus drei Berg-Feldern – zwei große Gipfel, unten die Talstation
+  const [lo, mid, hi] = pts;
+  mountain(b, hi.x, hi.top, hi.z, 1.7, 2.0, rng() * 6, '#8e9bb0', '#f6faff');
+  mountain(b, mid.x, mid.top, mid.z, 1.45, 1.4, rng() * 6, '#8e9bb0', '#f6faff');
+  // Lift von der Talstation zum Gipfel
+  const sx = lo.x, sz = lo.z, sy = lo.top + 0.45;
+  const ex = hi.x - (hi.x - lo.x) * 0.12, ez = hi.z - (hi.z - lo.z) * 0.12, ey = hi.top + 1.75;
+  const n = 5;
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
     const x = sx + (ex - sx) * t, z = sz + (ez - sz) * t, y = sy + (ey - sy) * t;
-    b.add('cyl6', '#8a6244', x, far.top, z, 0.06, y - far.top - 0.02, 0.06);
+    b.add('cyl6', '#5a5f6a', x + 0.08, lo.top, z - 0.08, 0.04, y - lo.top, 0.04);
   }
-  // Tribüne + Fahnen
-  const tw = loc(far.x, far.z, 0, -uz * 0.55, ux * 0.55);
-  b.add('box', '#8b5a3c', tw.x, far.top, tw.z, 0.3, 0.6, 0.3);
-  b.add('box', '#eef0f6', tw.x, far.top + 0.6, tw.z, 0.38, 0.2, 0.38);
-  for (const [i, c] of [[0, '#d94a4a'], [1, '#3f6bd9'], [2, '#f2c14e']]) {
-    const fx = far.x + uz * 0.5 + ux * (0.1 + i * 0.2), fz = far.z - ux * 0.5 + uz * (0.1 + i * 0.2);
-    b.add('cyl6', '#555', fx, far.top, fz, 0.025, 0.5, 0.025);
-    b.add('box', c, fx + 0.07, far.top + 0.4, fz, 0.14, 0.09, 0.015);
+  const h = Math.hypot(ex - sx, ez - sz);
+  const ry = -Math.atan2(ez - sz, ex - sx), rz = Math.atan2(ey - sy, h), L = Math.hypot(h, ey - sy);
+  b.add('box', '#2b2f3a', (sx + ex) / 2 + 0.08, (sy + ey) / 2, (sz + ez) / 2 - 0.08, L, 0.015, 0.015, ry, 0, rz);
+  for (let i = 1; i < 8; i++) {
+    const t = i / 8;
+    b.add('box', pick(rng, ['#d94a4a', '#3f6bd9', '#f2c14e']), sx + (ex - sx) * t + 0.08, sy + (ey - sy) * t - 0.12, sz + (ez - sz) * t - 0.08, 0.1, 0.08, 0.1, ry);
+  }
+  // Tal- und Bergstation
+  b.add('box', '#8b5a3c', lo.x, lo.top, lo.z, 0.5, 0.4, 0.4, ry);
+  b.add('roof', '#f5faff', lo.x, lo.top + 0.4, lo.z, 0.56, 0.25, 0.46, ry + Math.PI / 2);
+  b.add('box', '#8b5a3c', ex, ey - 0.05, ez, 0.25, 0.18, 0.2, ry);
+  // Skihütte und Skifahrer
+  house(b, lo.x - 0.35, lo.top, lo.z + 0.35, 0.32, 0.28, 0.26, 0.4, '#b5525a');
+  for (let i = 0; i < 5; i++) {
+    const [x, z] = inHex(rng, 0.5);
+    const p = lo;
+    b.add('cyl6', pick(rng, ['#d94a4a', '#3f6bd9', '#f2c14e', '#7d5aa6']), p.x + x + 0.15, p.top, p.z + z, 0.06, 0.13, 0.06);
+    b.add('sphere', '#f1c9a5', p.x + x + 0.15, p.top + 0.18, p.z + z, 0.06);
   }
 }
 
-function buildMarket(b, pts, rng) {
-  const snow = pts.filter((p) => p.type === 'snow');
-  const t = snow[0];
-  // großer Weihnachtsbaum
-  b.add('cyl6', '#6b4a33', t.x, t.top, t.z, 0.18, 0.3, 0.18);
-  const tiers = [[1.2, 0.8], [0.95, 0.7], [0.7, 0.6], [0.45, 0.5]];
-  let y = t.top + 0.2;
-  for (const [w, h] of tiers) {
-    b.add('cone8', '#2e7d4f', t.x, y, t.z, w, h, w, rng() * 3);
-    for (let i = 0; i < 5; i++) {
-      const a = rng() * Math.PI * 2, rr = w * 0.42;
-      b.add('sphere', pick(rng, ['#e04848', '#f2c14e', '#3f6bd9', '#ffffff']), t.x + Math.cos(a) * rr, y + h * 0.18, t.z + Math.sin(a) * rr, 0.08);
-    }
-    y += h * 0.55;
-  }
-  b.add('rock', '#ffd84a', t.x, y + 0.35, t.z, 0.24);
-  // Eisbahn
-  if (snow[1]) {
-    const s = snow[1];
-    b.add('cyl8', '#bfe6ff', s.x, s.top, s.z, 1.25, 0.03, 1.0);
-    for (let i = 0; i < 3; i++) {
-      const [x, z] = inHex(rng, 0.35);
-      b.add('cyl6', pick(rng, ['#d94a4a', '#3f6bd9', '#7d5aa6']), s.x + x, s.top + 0.03, s.z + z, 0.07, 0.16, 0.07);
-      b.add('sphere', '#f1c9a5', s.x + x, s.top + 0.22, s.z + z, 0.07);
+function moose(b, x, y, z, ry, s) {
+  const brown = '#5e3b26', dark = '#3b2416', antler = '#d8c39a';
+  const P = (lx, lz) => loc(x, z, ry, lx * s, lz * s);
+  let p = P(0, 0); b.add('box', brown, p.x, y + 0.22 * s, p.z, 0.16 * s, 0.18 * s, 0.4 * s, ry);
+  for (const [lx, lz] of [[-0.05, -0.14], [0.05, -0.14], [-0.05, 0.14], [0.05, 0.14]]) { p = P(lx, lz); b.add('box', dark, p.x, y, p.z, 0.04 * s, 0.24 * s, 0.04 * s, ry); }
+  p = P(0, 0.25); b.add('box', brown, p.x, y + 0.3 * s, p.z, 0.1 * s, 0.1 * s, 0.18 * s, ry);
+  p = P(0, 0.2); b.add('box', brown, p.x, y + 0.26 * s, p.z, 0.08 * s, 0.14 * s, 0.08 * s, ry);
+  for (const lx of [-0.12, 0.12]) { p = P(lx, 0.2); b.add('box', antler, p.x, y + 0.42 * s, p.z, 0.16 * s, 0.03 * s, 0.1 * s, ry); }
+}
+
+function buildElkForest(b, pts, rng) {
+  // gefrorener Teich in der Mitte, Elche, große alte Tannen
+  b.add('cyl8', '#bfe6ff', 0, pts[0].top, 0, 0.9, 0.02, 0.7);
+  moose(b, -0.35, pts[0].top, 0.1, 0.8, 1.3);
+  moose(b, 0.4, pts[0].top, -0.15, -2.2, 1.0);
+  for (const p of pts) {
+    const spots = placeSpread(rng, 6, 0.3, 0.62);
+    for (const [x, z] of spots) {
+      if (Math.hypot(p.x + x, p.z + z) < 0.7) continue;
+      pine(b, p.x + x, p.top, p.z + z, 0.75 + rng() * 0.55, rng, ['#2e7d6a', '#276b45', '#3a8f6e', '#1f5f45']);
     }
   }
-  // Marktbuden
-  const v = pts.find((p) => p.type === 'village');
-  const spots = [[-0.3, -0.25], [0.3, -0.25], [-0.3, 0.3], [0.3, 0.3]];
-  for (const [sx, sz] of spots) {
-    const x = v.x + sx, z = v.z + sz, ry = Math.atan2(-sx, -sz);
-    b.add('box', '#8b5a3c', x, v.top, z, 0.32, 0.24, 0.26, ry);
-    b.add('roof', pick(rng, ['#d94a4a', '#3f8a55', '#f5faff']), x, v.top + 0.24, z, 0.4, 0.16, 0.32, ry + Math.PI / 2);
-    const f = loc(x, z, ry, 0, 0.135);
-    b.add('box', '#ffd45e', f.x, v.top + 0.12, f.z, 0.22, 0.04, 0.02, ry);
-  }
-  // Lichterkette
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2;
-    b.add('sphere', '#fff3a0', v.x + Math.cos(a) * 0.62, v.top + 0.05, v.z + Math.sin(a) * 0.62, 0.06);
+  for (let i = 0; i < 6; i++) {
+    const a = rng() * Math.PI * 2;
+    b.add('sphere', '#fff3a0', Math.cos(a) * 0.55, pts[0].top + 0.4 + rng() * 0.5, Math.sin(a) * 0.55, 0.05);
   }
 }
 
@@ -505,14 +453,11 @@ export default {
     rock: { name: 'Berg', icon: '⛰️', color: '#c3cdd9', side: '#8f9db0', ui: '#8e9bb0', weight: 12, deco: decoRock },
   },
   supers: [
-    { id: 'castle', name: 'Eisburg', icon: '🏰', bonus: 30, cells: [[0, 0, 'village'], [-1, 0, 'rock'], [1, 0, 'rock'], [0, -1, 'snow']], build: buildCastle },
-    { id: 'palace', name: 'Eispalast', icon: '💎', bonus: 20, cells: [[0, 0, 'snow'], [1, 0, 'snow'], [0, 1, 'water']], build: buildIcePalace },
-    { id: 'lighthouse', name: 'Leuchtturm-Hafen', icon: '⚓', bonus: 20, cells: [[0, 0, 'village'], [1, 0, 'water'], [1, -1, 'water']], build: buildLighthouse },
-    { id: 'city', name: 'Hochhausviertel', icon: '🏙️', bonus: 30, cells: [[-1, 0, 'village'], [0, 0, 'village'], [1, 0, 'village'], [0, 1, 'forest']], build: buildCity },
-    { id: 'sawmill', name: 'Sägewerk', icon: '🪓', bonus: 20, cells: [[0, 0, 'forest'], [1, 0, 'forest'], [0, 1, 'village']], build: buildSawmill },
-    { id: 'observatory', name: 'Sternwarte', icon: '🔭', bonus: 20, cells: [[0, 0, 'rock'], [1, -1, 'rock'], [1, 0, 'snow']], build: buildObservatory },
-    { id: 'skijump', name: 'Skisprungschanze', icon: '⛷️', bonus: 20, cells: [[-1, 0, 'rock'], [0, 0, 'snow'], [1, 0, 'snow']], build: buildSkiJump },
-    { id: 'market', name: 'Weihnachtsmarkt', icon: '🎄', bonus: 20, cells: [[0, 0, 'snow'], [1, 0, 'village'], [0, 1, 'snow']], build: buildMarket },
+    { id: 'orcabay', name: 'Orca-Bucht', icon: '🐋', bonus: 20, cells: [[0, 0, 'water'], [1, 0, 'water'], [0, 1, 'water']], build: buildOrcaBay },
+    { id: 'castle', name: 'Schloss', icon: '🏰', bonus: 20, cells: [[0, 0, 'village'], [1, 0, 'village'], [0, 1, 'village']], build: buildCastle },
+    { id: 'skistation', name: 'Skistation', icon: '🎿', bonus: 20, cells: [[-1, 0, 'rock'], [0, 0, 'rock'], [1, 0, 'rock']], build: buildSkiStation },
+    { id: 'elkforest', name: 'Elchwald', icon: '🫎', bonus: 20, cells: [[0, 0, 'forest'], [1, 0, 'forest'], [0, 1, 'forest']], build: buildElkForest },
+    { id: 'palace', name: 'Eispalast', icon: '💎', bonus: 20, cells: [[0, 0, 'snow'], [1, 0, 'snow'], [0, 1, 'snow']], build: buildIcePalace },
   ],
   uniqueBase: { color: '#dde9f2', side: '#7a5a4c' },
   uniques: [

@@ -6,7 +6,7 @@ import { THEMES, getTheme, pickRandomTheme } from './themes/index.js';
 import { drawPiece, pieceLabel } from './ui.js';
 
 const LAND_H = 0.3;
-const MAX_OPEN_BLUEPRINTS = 3;
+const MAX_OPEN_BLUEPRINTS = 2;
 const START_ENERGY = 20;
 const REWARD_FIRST = 50;
 const $ = (id) => document.getElementById(id);
@@ -141,7 +141,7 @@ function genPiece() {
   G.sinceBp++;
   if (G.sinceBp >= G.nextBpIn && openBlueprintCount() < MAX_OPEN_BLUEPRINTS) {
     G.sinceBp = 0;
-    G.nextBpIn = 7 + rint(5);
+    G.nextBpIn = 14 + rint(8);
     const sup = T.supers[rint(T.supers.length)];
     return { kind: 'blueprint', superId: sup.id, cells: sup.cells.map((c) => [...c]) };
   }
@@ -159,7 +159,7 @@ function newGame(mode, theme, preview = false) {
   applyTheme(theme);
   G = {
     themeId: theme.id, mode, score: 0, energy: START_ENERGY, placed: 0, over: false,
-    cells: new Map(), blueprints: {}, queue: [], sinceBp: 0, nextBpIn: 3, bpCounter: 0, rot: 0, history: [],
+    cells: new Map(), blueprints: {}, queue: [], sinceBp: 0, nextBpIn: 8, bpCounter: 0, rot: 0, history: [],
     nextReward: REWARD_FIRST, rewardStep: 0, uniquesGot: [],
   };
   const ring = [[0, 0], ...DIRS];
@@ -269,7 +269,7 @@ function makeBlueprintVisual(bp) {
   const frame = new THREE.Mesh(geo, decoMat);
   frame.castShadow = true; frame.receiveShadow = true; frame.userData.ownGeo = true;
   g.add(frame);
-  // Symbol des Super-Gebäudes über dem Bauplan
+  // Symbol des Bauplan-Ziels über dem Bauplan
   const c = centroid(bp.cells);
   const sp = new THREE.Sprite(iconTexture(def.icon));
   sp.scale.set(0.95, 0.95, 1);
@@ -455,7 +455,7 @@ function tryPlace() {
         bonusEnergy += 5;
         const cc = centroid(bp.cells);
         confetti(cc.x, cc.z);
-        banner(`${def.icon} ${def.name} gebaut! +${def.bonus}`);
+        banner(`${def.icon} ${def.name} entstanden! +${def.bonus}`);
       } else {
         setBlueprintVisual(bp);
       }
@@ -728,6 +728,22 @@ function openMenu() {
   $('menuBest').textContent = store.get('hexwelt-best-' + menuTheme.id) || 0;
   $('menu').classList.remove('hidden');
 }
+// Alte Spielstände: Baupläne, die es im Land nicht mehr gibt, sauber entfernen
+function migrateSave() {
+  const known = (id) => T.supers.some((s) => s.id === id);
+  G.queue = G.queue.filter((p) => p.kind !== 'blueprint' || known(p.superId));
+  while (G.queue.length < 3) G.queue.push(genPiece());
+  for (const [id, bp] of Object.entries(G.blueprints)) {
+    if (known(bp.superId)) continue;
+    for (const [q, r] of bp.cells) {
+      const k = key(q, r), c = G.cells.get(k);
+      if (!c) continue;
+      if (c.type == null) G.cells.delete(k);
+      else { delete c.slot; delete c.sup; }
+    }
+    delete G.blueprints[id];
+  }
+}
 function closeMenu() { $('menu').classList.add('hidden'); }
 
 function startNew(mode) {
@@ -743,6 +759,7 @@ function continueSaved(mode) {
   if (!s) return;
   deserialize(s, false);
   applyTheme(getTheme(G.themeId));
+  migrateSave();
   ghostHex = null;
   rebuildAll();
   updateHUD();
