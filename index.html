@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Hexwelt</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<!-- Oben links: Punkte -->
+<div class="hud tl">
+  <div class="stat"><span class="ico">⭐</span><span id="score">0</span></div>
+  <div class="stat energy hidden" id="energyBox" title="Bauenergie: jedes Teil kostet 1, gute Platzierungen und Super-Gebäude geben Energie zurück"><span class="ico">⚡</span><span id="energy">0</span></div>
+  <div class="sub"><span id="themeName"></span> · <span id="modeLabel"></span><span id="bestBox" class="hidden"> · Rekord <b id="best">0</b></span></div>
+</div>
+
+<!-- Oben rechts: Stapel -->
+<div class="hud tr">
+  <div class="stack">
+    <div id="curWrap" class="cur" title="Antippen zum Drehen"><canvas id="cur"></canvas><span class="rot">⟳</span></div>
+    <div class="nexts"><canvas id="next1"></canvas><canvas id="next2"></canvas></div>
+  </div>
+  <div id="curLabel" class="label"></div>
+</div>
+
+<!-- Unten: Steuerung -->
+<div class="hud bottom">
+  <button id="btnMenu" class="btn round" title="Menü (Esc)">☰</button>
+  <button id="btnUndo" class="btn round" title="Rückgängig (Strg+Z)">↶</button>
+  <button id="btnRotate" class="btn big" title="Drehen (R / Rechtsklick)">⟳ Drehen</button>
+  <button id="btnPlace" class="btn big ok hidden">✓ Setzen</button>
+</div>
+
+<div id="toast"></div>
+<div id="banner"></div>
+
+<!-- Menü -->
+<div id="menu" class="overlay hidden">
+  <div class="card">
+    <h1>Hexwelt</h1>
+    <p class="tag">Endlos Land bauen – Feld für Feld</p>
+    <div class="land">Land dieser Runde: <b id="menuTheme"></b> <small id="menuThemeCount"></small></div>
+    <button id="btnResume" class="btn wide hidden">▶ Weiterspielen</button>
+    <div class="modes">
+      <div class="mode">
+        <button id="btnSandbox" class="btn wide">🏖️ Sandbox</button>
+        <small>Frei bauen, ohne Ende, mit Rückgängig.</small>
+        <button id="cont-sandbox" class="btn wide ghost hidden">Gespeichertes Sandbox-Spiel fortsetzen</button>
+      </div>
+      <div class="mode">
+        <button id="btnScore" class="btn wide gold">🏆 Highscore</button>
+        <small>Jedes Teil kostet ⚡1. Gute Platzierungen und Super-Gebäude laden ⚡ auf. Bei 0 ist Schluss. Rekord: <b id="menuBest">0</b></small>
+        <button id="cont-score" class="btn wide ghost hidden">Gespeichertes Highscore-Spiel fortsetzen</button>
+      </div>
+    </div>
+    <details>
+      <summary>So wird gespielt</summary>
+      <ul class="rules">
+        <li>Der Stapel ist unendlich. Oben rechts siehst du das aktuelle Teil und die nächsten zwei.</li>
+        <li>Teile müssen an dein Land angrenzen. Jede Kante zu einem gleichen Feld gibt ⭐1.</li>
+        <li><b>Drehen:</b> Button, Taste R, Rechtsklick oder aufs Teil oben rechts tippen.</li>
+        <li><b>Handy:</b> Feld antippen = Vorschau, nochmal tippen oder „Setzen“ = platzieren. Wischen = Karte verschieben, zwei Finger = zoomen/drehen.</li>
+        <li>🌈 <b>Joker</b> passt überall und nimmt die beste Feldart an.</li>
+        <li>📐 <b>Baupläne</b> stecken im Stapel. Setz den Rahmen ab und füll jedes Feld mit der angezeigten Art. Ist alles voll, entsteht ein Super-Gebäude.</li>
+      </ul>
+    </details>
+    <h3>Super-Gebäude in diesem Land</h3>
+    <ul id="recipes" class="recipes"></ul>
+  </div>
+</div>
+
+<!-- Game Over -->
+<div id="gameover" class="overlay hidden">
+  <div class="card small">
+    <h2>⚡ Energie leer!</h2>
+    <p class="big-score">⭐ <span id="goScore">0</span></p>
+    <p id="goNew" class="newrec hidden">🎉 Neuer Rekord!</p>
+    <p>Rekord: <b id="goBest">0</b> · Teile gesetzt: <b id="goPlaced">0</b></p>
+    <button id="goAgain" class="btn wide gold">Nochmal (neues Land)</button>
+    <button id="goMenu" class="btn wide ghost">Menü</button>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
