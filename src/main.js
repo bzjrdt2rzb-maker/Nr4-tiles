@@ -20,8 +20,10 @@ const store = {
 };
 
 // ---------------- Three.js Grundgerüst ----------------
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const IS_TOUCH = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+let pixelRatio = Math.min(window.devicePixelRatio, IS_TOUCH ? 1.5 : 2);
+renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -35,7 +37,7 @@ const hemi = new THREE.HemisphereLight('#ffffff', '#8796b8', 1.6);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff4e0', 2.2);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(IS_TOUCH ? 1024 : 2048, IS_TOUCH ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 80 });
 sun.shadow.bias = -0.0005;
 scene.add(sun, sun.target);
@@ -49,8 +51,22 @@ const baseMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.
 const rig = {
   target: new THREE.Vector3(), dist: 16, az: 0, polar: 0.8,          // aktuell
   tTarget: new THREE.Vector3(), tDist: 16, tAz: 0, tPolar: 0.8,       // Ziel (weich angenähert)
-  vel: new THREE.Vector3(),                                            // Schwung nach dem Wischen
+  vel: new THREE.Vector3(), azVel: 0,                                  // Schwung nach dem Loslassen
 };
+// unsichtbare Kamera in der Ziel-Stellung: damit bleibt der Punkt unter den Fingern exakt dort
+const tcam = new THREE.PerspectiveCamera();
+function syncTCam() {
+  tcam.fov = camera.fov; tcam.aspect = camera.aspect; tcam.near = camera.near; tcam.far = camera.far;
+  tcam.updateProjectionMatrix();
+  const s = Math.sin(rig.tPolar);
+  tcam.position.set(
+    rig.tTarget.x + s * Math.sin(rig.tAz) * rig.tDist,
+    rig.tTarget.y + Math.cos(rig.tPolar) * rig.tDist,
+    rig.tTarget.z + s * Math.cos(rig.tAz) * rig.tDist,
+  );
+  tcam.lookAt(rig.tTarget);
+  tcam.updateMatrixWorld();
+}
 const clampDist = (d) => Math.min(45, Math.max(5, d));
 const clampPolar = (p) => Math.min(1.2, Math.max(0.3, p));
 function updateCamera() {
@@ -71,12 +87,11 @@ function setRig(o) {
   updateCamera();
 }
 function stepRig(dt) {
-  if (rig.vel.lengthSq() > 1e-5 && !pointers.size) {
-    rig.target.addScaledVector(rig.vel, dt);
-    rig.tTarget.addScaledVector(rig.vel, dt);
-    rig.vel.multiplyScalar(Math.exp(-dt * 5));
+  if (!pointers.size || mode === 'idle') {
+    if (rig.vel.lengthSq() > 1e-4) { rig.tTarget.addScaledVector(rig.vel, dt); rig.vel.multiplyScalar(Math.exp(-dt * 4)); }
+    if (Math.abs(rig.azVel) > 1e-3) { rig.tAz += rig.azVel * dt; rig.azVel *= Math.exp(-dt * 5); }
   }
-  const k = 1 - Math.exp(-dt * 14);
+  const k = 1 - Math.exp(-dt * 20);
   rig.target.lerp(rig.tTarget, k);
   rig.dist += (rig.tDist - rig.dist) * k;
   rig.az += (rig.tAz - rig.az) * k;
@@ -952,6 +967,31 @@ function groundAt(clientX, clientY) {
   const p = new THREE.Vector3();
   return raycaster.ray.intersectPlane(groundPlane, p) ? p : null;
 }
+function groundAtT(clientX, clientY) {
+  syncTCam();
+  const r = dom.getBoundingClientRect();
+  ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, tcam);
+  const p = new THREE.Vector3();
+  return raycaster.ray.intersectPlane(groundPlane, p) ? p : null;
+}
+// verschiebt das Ziel so, dass der Weltpunkt anchor wieder unter (x, y) liegt
+function keepUnder(anchor, x, y) {
+  if (!anchor) return null;
+  const g = groundAtT(x, y);
+  if (!g) return null;
+  const d = anchor.clone().sub(g).setY(0);
+  rig.tTarget.add(d);
+  return d;
+}
+let velT = 0;
+function trackVel(delta, dAz) {
+  const now = performance.now();
+  const dt = Math.max(8, now - velT) / 1000;
+  velT = now;
+  if (delta) rig.vel.lerp(delta.clone().divideScalar(dt), 0.4);
+  rig.azVel += ((dAz || 0) / dt - rig.azVel) * 0.4;
+}
 function hexAt(clientX, clientY) {
   const p = groundAt(clientX, clientY);
   return p ? worldToHex(p.x, p.z) : null;
@@ -981,7 +1021,8 @@ function midAndSpan() {
 }
 function startGesture() {
   const m = midAndSpan();
-  start = { ...m, dist: rig.dist, prevAng: m.ang, twist: 0, total: 0, anchor: groundAt(m.mx, m.my) };
+  start = { ...m, dist: rig.tDist, prevAng: m.ang, twist: 0, total: 0, anchor: groundAtT(m.mx, m.my) };
+  rig.vel.set(0, 0, 0); rig.azVel = 0;
   // mit Vorschau: erst erkennen, ob gedreht oder gezoomt wird
   mode = ghostHex && lastPointerType !== 'mouse' ? 'decide' : 'gesture';
 }
@@ -992,8 +1033,7 @@ dom.addEventListener('pointerdown', (e) => {
   try { dom.setPointerCapture(e.pointerId); } catch { /* egal */ }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   lastPointerType = e.pointerType;
-  rig.vel.set(0, 0, 0);
-  rig.tTarget.copy(rig.target); rig.tDist = rig.dist; rig.tAz = rig.az; rig.tPolar = rig.polar;
+  rig.vel.set(0, 0, 0); rig.azVel = 0;
   if (pointers.size === 1) {
     const h = hexAt(e.clientX, e.clientY);
     start = { x: e.clientX, y: e.clientY, hex: h, ghost: ghostHex ? [...ghostHex] : null, onGhost: e.pointerType !== 'mouse' && onGhost(e.clientX, e.clientY) };
@@ -1024,21 +1064,14 @@ dom.addEventListener('pointermove', (e) => {
   if ((mode === 'tap' || mode === 'orbitTap') && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) {
     if (mode === 'orbitTap') mode = 'orbit';
     else if (start.onGhost) mode = 'ghost';
-    else { mode = 'pan'; start.anchor = groundAt(start.x, start.y); }
+    else { mode = 'pan'; start.anchor = groundAtT(start.x, start.y); velT = now; }
   }
   if (mode === 'pan' && start.anchor) {
-    const g = groundAt(e.clientX, e.clientY);
-    if (g) {
-      const delta = start.anchor.clone().sub(g).setY(0);
-      rig.target.add(delta); rig.tTarget.copy(rig.target);
-      updateCamera();
-      const dt = Math.max(1, now - lastMove) / 1000;
-      rig.vel.lerp(delta.divideScalar(dt), 0.5);
-    }
+    const d = keepUnder(start.anchor, e.clientX, e.clientY);
+    if (d) trackVel(d, 0);
   } else if (mode === 'orbit') {
-    rig.az = rig.tAz = rig.az - (e.clientX - px) * 0.008;
-    rig.polar = rig.tPolar = clampPolar(rig.polar - (e.clientY - py) * 0.005);
-    updateCamera();
+    rig.tAz -= (e.clientX - px) * 0.008;
+    rig.tPolar = clampPolar(rig.tPolar - (e.clientY - py) * 0.005);
   } else if (mode === 'ghost') {
     const h = hexAt(e.clientX, e.clientY);
     if (h && start.hex && start.ghost) {
@@ -1054,7 +1087,7 @@ dom.addEventListener('pointermove', (e) => {
       const scale = Math.abs(Math.log(m.d / Math.max(20, start.d)));
       const moved = Math.hypot(m.mx - start.mx, m.my - start.my);
       if (Math.abs(start.total) > 0.12) { mode = 'twist'; start.twist = start.total; }
-      else if (scale > 0.15 || moved > 30) { mode = 'gesture'; start.noRotate = true; start.prevAng = m.ang; }
+      else if (scale > 0.15 || moved > 30) { mode = 'gesture'; start.noRotate = true; start.prevAng = m.ang; start.anchor = groundAtT(m.mx, m.my); start.d = m.d; start.dist = rig.tDist; }
     } else {
       // Teil dreht sich sichtbar mit den Fingern und rastet in 60°-Schritten ein
       start.twist += da;
@@ -1062,15 +1095,13 @@ dom.addEventListener('pointermove', (e) => {
     }
   } else if (mode === 'gesture' && pointers.size === 2) {
     const m = midAndSpan();
-    rig.dist = rig.tDist = clampDist(start.dist * (start.d / Math.max(20, m.d)));
-    const da = normAng(m.ang - start.prevAng);
+    // Zoom und Drehung um den Punkt zwischen den Fingern
+    rig.tDist = clampDist(start.dist * (start.d / Math.max(20, m.d)));
+    const da = start.noRotate ? 0 : normAng(m.ang - start.prevAng);
     start.prevAng = m.ang;
-    if (!start.noRotate) rig.az = rig.tAz = rig.az + da;
-    updateCamera();
-    if (start.anchor) {
-      const g = groundAt(m.mx, m.my);
-      if (g) { rig.target.add(start.anchor.clone().sub(g).setY(0)); rig.tTarget.copy(rig.target); updateCamera(); }
-    }
+    rig.tAz += da;
+    const d = keepUnder(start.anchor, m.mx, m.my);
+    trackVel(d, da);
   }
   lastMove = now;
 });
@@ -1079,14 +1110,21 @@ function endPointer(e) {
   if (!pointers.has(e.pointerId)) return;
   pointers.delete(e.pointerId);
   if (!G) return;
-  if (e.type === 'pointerup' && pointers.size === 0) {
-    if (mode === 'tap') handleTap(e);
-    else if (mode === 'orbitTap') rotatePiece(1);
-    else if (mode === 'pan' && performance.now() - lastMove > 80) rig.vel.set(0, 0, 0);
+  // Schwung nur, wenn die Finger beim Loslassen noch in Bewegung waren
+  const fresh = e.type === 'pointerup' && performance.now() - lastMove < 70;
+  rig.azVel = Math.max(-5, Math.min(5, rig.azVel));
+  if (pointers.size === 0) {
+    if (e.type === 'pointerup' && mode === 'tap') handleTap(e);
+    else if (e.type === 'pointerup' && mode === 'orbitTap') rotatePiece(1);
+    if (!(fresh && mode === 'pan')) rig.vel.set(0, 0, 0);
+    if (mode !== 'idle' && !(fresh && mode === 'gesture')) rig.azVel = 0;
+    mode = null;
+  } else {
+    // ein Finger bleibt liegen: nichts springen lassen, Drehschwung darf auslaufen
+    rig.vel.set(0, 0, 0);
+    if (!(fresh && mode === 'gesture')) rig.azVel = 0;
+    mode = 'idle';
   }
-  if (mode !== 'pan' || e.type !== 'pointerup') rig.vel.set(0, 0, 0);
-  if (pointers.size === 0) mode = null;
-  else mode = 'idle'; // nach Zwei-Finger-Geste nicht springen
 }
 dom.addEventListener('pointerup', endPointer);
 dom.addEventListener('pointercancel', endPointer);
@@ -1096,7 +1134,10 @@ dom.addEventListener('pointerleave', (e) => {
 dom.addEventListener('contextmenu', (e) => e.preventDefault());
 dom.addEventListener('wheel', (e) => {
   e.preventDefault();
-  rig.tDist = clampDist(rig.tDist * Math.exp(e.deltaY * 0.0012));
+  // zur Mausposition hin zoomen
+  const a = groundAtT(e.clientX, e.clientY);
+  rig.tDist = clampDist(rig.tDist * Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0015));
+  keepUnder(a, e.clientX, e.clientY);
 }, { passive: false });
 
 function handleTap(e) {
@@ -1135,10 +1176,18 @@ window.addEventListener('resize', () => {
 
 // ---------------- Schleife ----------------
 const clock = new THREE.Clock();
+const perf = { acc: 0, n: 0 };
 let time = 0;
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, 0.05);
   time += dt;
+  if (time > 3 && rawDt < 0.25) { perf.acc += rawDt; perf.n++; }
+  if (perf.acc > 2) {
+    const avg = perf.acc / perf.n;
+    if (avg > 1 / 40 && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); renderer.setSize(window.innerWidth, window.innerHeight); }
+    perf.acc = 0; perf.n = 0;
+  }
   stepRig(dt);
   updateAnims(dt);
   const tgt = rig.target;
