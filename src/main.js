@@ -156,13 +156,6 @@ function weighted(entries) {
   return entries[entries.length - 1][0];
 }
 
-const SHAPES = [
-  [[[0, 0]], 22],
-  [[[0, 0], [1, 0]], 30],
-  [[[-1, 0], [0, 0], [1, 0]], 16],
-  [[[0, 0], [1, 0], [0, 1]], 18],
-  [[[-1, 0], [0, 0], [1, -1]], 14],
-];
 
 const sideOf = (cell, d) => (!cell || cell.type == null ? null : cell.sides ? cell.sides[d] : cell.type);
 const isPure = (cell) => cell && cell.type && cell.type !== 'split' && cell.type !== 'unique';
@@ -194,9 +187,8 @@ function genPiece() {
     for (let i = 0; i < nA; i++) sides[(start + i) % 6] = a;
     return { kind: 'terrain', cells: [[0, 0, sides]] };
   }
-  const shape = weighted(SHAPES);
-  const t = randomType();
-  return { kind: 'terrain', cells: shape.map(([q, r]) => [q, r, t]) };
+  // normale Teile sind immer EIN Feld
+  return { kind: 'terrain', cells: [[0, 0, randomType()]] };
 }
 
 function newGame(mode, theme, preview = false) {
