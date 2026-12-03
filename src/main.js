@@ -456,8 +456,9 @@ function validate(piece, q, r, rot) {
     } else if (ex) {
       if (ex.type != null) return { ok: false, cells, edges, reason: 'Feld ist schon belegt' };
       const need = ex.slot.need;
-      if (Array.isArray(c.spec)) return { ok: false, cells, edges, reason: `Baupläne brauchen ganze Felder: ${T.terrains[need].icon} ${T.terrains[need].name}` };
-      if (c.spec !== 'rainbow' && c.spec !== need) return { ok: false, cells, edges, reason: `Hier passt nur ${T.terrains[need].icon} ${T.terrains[need].name}` };
+      // es reicht, wenn die verlangte Feldart irgendwo auf dem Feld ist (auch auf einem halben Feld)
+      const fits = c.spec === 'rainbow' || c.spec === need || (Array.isArray(c.spec) && c.spec.includes(need));
+      if (!fits) return { ok: false, cells, edges, reason: `Hier muss ${T.terrains[need].icon} ${T.terrains[need].name} auf dem Feld sein` };
       c.slot = need;
       touching = true;
     }
@@ -468,7 +469,7 @@ function validate(piece, q, r, rot) {
       if (!nb) continue;
       touching = true;
       if (piece.kind === 'blueprint' || nb.type == null) continue;
-      const mine = c.slot || specSide(c.spec, d), theirs = sideOf(nb, (d + 3) % 6);
+      const mine = c.spec === 'rainbow' && c.slot ? c.slot : specSide(c.spec, d), theirs = sideOf(nb, (d + 3) % 6);
       const match = mine === 'rainbow' || edgePoints(mine, { uid: piece.uniqueId }, theirs, nb) > 0;
       edges.push({ q: c.q, r: c.r, d, match });
     }
@@ -560,6 +561,13 @@ function tryPlace() {
       const complete = bp.cells.every(([q, r]) => G.cells.get(key(q, r)).type != null);
       if (complete) {
         bp.done = true;
+        // die Speziallandschaft füllt ihre Felder ganz aus
+        for (const [q, r, need] of bp.cells) {
+          const sc = G.cells.get(key(q, r));
+          sc.type = need; delete sc.sides;
+          affected.add(key(q, r));
+          for (const [nq, nr] of neighbors(q, r)) if (G.cells.get(key(nq, nr))?.type) affected.add(key(nq, nr));
+        }
         const def = T.supers.find((s) => s.id === bp.superId);
         for (const [q, r] of bp.cells) G.cells.get(key(q, r)).sup = id;
         setBlueprintVisual(bp);
