@@ -8,6 +8,7 @@ import { drawPiece, pieceLabel } from './ui.js';
 const LAND_H = 0.3;
 const MAX_OPEN_BLUEPRINTS = 3;
 const START_ENERGY = 20;
+const REWARD_FIRST = 50;
 const $ = (id) => document.getElementById(id);
 
 // ---------------- Speicher (robust gegen blockierten localStorage) ----------------
@@ -76,6 +77,8 @@ function applyTheme(theme) {
     const side = new THREE.MeshLambertMaterial({ color: t.side });
     terrainMats[k] = [side, top, side];
   }
+  const ub = theme.uniqueBase || { color: '#e6eef8', side: '#7a5a4c' };
+  terrainMats.unique = [new THREE.MeshLambertMaterial({ color: ub.side }), new THREE.MeshLambertMaterial({ color: ub.color }), new THREE.MeshLambertMaterial({ color: ub.side })];
   if (ambient) ambient.dispose();
   ambient = theme.ambient ? theme.ambient(scene) : null;
   slotMat.color.set(theme.slotColor || '#ffffff');
@@ -157,6 +160,7 @@ function newGame(mode, theme, preview = false) {
   G = {
     themeId: theme.id, mode, score: 0, energy: START_ENERGY, placed: 0, over: false,
     cells: new Map(), blueprints: {}, queue: [], sinceBp: 0, nextBpIn: 3, bpCounter: 0, rot: 0, history: [],
+    nextReward: REWARD_FIRST, rewardStep: 0, uniquesGot: [],
   };
   const ring = [[0, 0], ...DIRS];
   ring.forEach(([q, r], i) => G.cells.set(key(q, r), { q, r, type: T.start[i % T.start.length], seed: rint(1e9) }));
@@ -174,12 +178,13 @@ function serialize() {
     themeId: G.themeId, mode: G.mode, score: G.score, energy: G.energy, placed: G.placed, over: G.over,
     cells: [...G.cells.values()], blueprints: G.blueprints, queue: G.queue,
     sinceBp: G.sinceBp, nextBpIn: G.nextBpIn, bpCounter: G.bpCounter, rot: G.rot,
+    nextReward: G.nextReward, rewardStep: G.rewardStep, uniquesGot: G.uniquesGot,
   });
 }
 function deserialize(str, keepHistory) {
   const d = JSON.parse(str);
   const history = keepHistory && G ? G.history : [];
-  G = { ...d, cells: new Map(d.cells.map((c) => [key(c.q, c.r), c])), history };
+  G = { nextReward: REWARD_FIRST, rewardStep: 0, uniquesGot: [], ...d, cells: new Map(d.cells.map((c) => [key(c.q, c.r), c])), history };
 }
 function pushHistory() {
   G.history.push(serialize());
@@ -200,7 +205,7 @@ function disposeObj(o) {
 }
 
 function makeCellVisual(cell) {
-  const t = T.terrains[cell.type];
+  const t = cell.type === 'unique' ? T.uniques.find((u) => u.id === cell.uid) : T.terrains[cell.type];
   const g = new THREE.Group();
   const h = heightOf(cell.type);
   const base = new THREE.Mesh(hexGeom(h), terrainMats[cell.type]);
@@ -208,7 +213,7 @@ function makeCellVisual(cell) {
   g.add(base);
   if (!cell.sup) {
     const b = new Builder();
-    t.deco(b, mulberry32(cell.seed), h);
+    if (cell.type === 'unique') t.build(b, mulberry32(cell.seed), h); else t.deco(b, mulberry32(cell.seed), h);
     const geo = b.build();
     if (geo) {
       const m = new THREE.Mesh(geo, decoMat);
@@ -380,13 +385,23 @@ function validate(piece, q, r, rot) {
   return { ok: true, cells };
 }
 
+const uniqueDef = (cell) => T.uniques.find((u) => u.id === cell.uid);
+// Punkte für eine Kante zwischen zwei Feldern
+function edgePoints(a, b) {
+  if (a.type == null || b.type == null) return 0;
+  if (a.type === 'unique' && b.type === 'unique') return 0;
+  if (a.type === 'unique') { const u = uniqueDef(a); return u && u.likes === b.type ? u.mult : 0; }
+  if (b.type === 'unique') { const u = uniqueDef(b); return u && u.likes === a.type ? u.mult : 0; }
+  return a.type === b.type ? 1 : 0;
+}
+
 function resolveRainbow(c) {
   const ex = G.cells.get(key(c.q, c.r));
   if (ex && ex.slot) return ex.slot.need;
   const counts = {};
   for (const [nq, nr] of neighbors(c.q, c.r)) {
     const n = G.cells.get(key(nq, nr));
-    if (n && n.type) counts[n.type] = (counts[n.type] || 0) + 1;
+    if (n && n.type && n.type !== 'unique') counts[n.type] = (counts[n.type] || 0) + 1;
   }
   const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
   return best ? best[0] : T.defaultType;
@@ -416,7 +431,7 @@ function tryPlace() {
       c.final = type;
       const k = key(c.q, c.r);
       const ex = G.cells.get(k);
-      if (ex) { ex.type = type; touched.add(ex.slot.bp); } else G.cells.set(k, { q: c.q, r: c.r, type, seed: rint(1e9) });
+      if (ex) { ex.type = type; touched.add(ex.slot.bp); } else G.cells.set(k, { q: c.q, r: c.r, type, seed: rint(1e9), ...(piece.kind === 'unique' ? { uid: piece.uniqueId } : {}) });
       setCellVisual(G.cells.get(k), true);
     }
     for (const c of res.cells) {
@@ -424,7 +439,7 @@ function tryPlace() {
         const nk = key(nq, nr);
         if (newKeys.has(nk)) continue;
         const n = G.cells.get(nk);
-        if (n && n.type === c.final) points++;
+        if (n) points += edgePoints(G.cells.get(key(c.q, c.r)), n);
       }
     }
     for (const id of touched) {
@@ -457,15 +472,70 @@ function tryPlace() {
   }
   G.placed++;
   G.queue.shift();
-  G.queue.push(genPiece());
+  let reward = null;
+  if (G.score >= G.nextReward) {
+    G.rewardStep++;
+    G.nextReward += REWARD_FIRST + 25 * G.rewardStep;
+    reward = grantUnique();
+    if (G.mode === 'score') G.energy += 3;
+  }
+  while (G.queue.length < 3) G.queue.push(genPiece());
   G.rot = 0;
   if (lastPointerType !== 'mouse') ghostHex = null;
   refreshFrontier();
   rebuildGhost();
   updateHUD();
   if (G.mode === 'score' && G.energy <= 0) gameOver();
-  else save();
+  else {
+    save();
+    if (reward) setTimeout(() => showRewardCard(reward), bonus ? 1600 : 500);
+  }
 }
+
+// ---------------- Einzigartige Felder (Belohnungen) ----------------
+function grantUnique() {
+  const all = T.uniques || [];
+  if (!all.length) return null;
+  const fresh = all.filter((u) => !G.uniquesGot.includes(u.id));
+  const u = (fresh.length ? fresh : all)[rint(fresh.length ? fresh.length : all.length)];
+  G.uniquesGot.push(u.id);
+  G.queue.unshift({ kind: 'unique', uniqueId: u.id, cells: [[0, 0, 'unique']] });
+  return u;
+}
+
+let card3d = null;
+function showRewardCard(u) {
+  $('rwName').textContent = u.name;
+  $('rwMult').textContent = '×' + u.mult;
+  $('rwLikes').textContent = T.terrains[u.likes].icon;
+  $('rwDesc').textContent = `Jede Kante zu ${T.terrains[u.likes].icon} ${T.terrains[u.likes].name} gibt ⭐${u.mult} statt ⭐1. Das Feld ist dein nächstes Teil.`;
+  $('reward').classList.remove('hidden');
+  const cv = $('rwCanvas');
+  if (!card3d) {
+    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+    r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const sc = new THREE.Scene();
+    sc.add(new THREE.HemisphereLight('#ffffff', '#8796b8', 1.7));
+    const dl = new THREE.DirectionalLight('#fff4e0', 2.2);
+    dl.position.set(3, 6, 4);
+    sc.add(dl);
+    const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
+    cam.position.set(1.95, 2.05, 2.35);
+    cam.lookAt(0, 0.3, 0);
+    card3d = { r, sc, cam, obj: null };
+  }
+  if (card3d.obj) { card3d.sc.remove(card3d.obj); disposeObj(card3d.obj); }
+  const obj = makeCellVisual({ q: 0, r: 0, type: 'unique', uid: u.id, seed: 7 });
+  card3d.sc.add(obj);
+  card3d.obj = obj;
+  const w = cv.clientWidth || 260, h = cv.clientHeight || 220;
+  card3d.r.setSize(w, h, false);
+  card3d.cam.aspect = w / h;
+  card3d.cam.updateProjectionMatrix();
+  confettiCard();
+}
+function confettiCard() { const el = $('rwCard'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+function closeReward() { $('reward').classList.add('hidden'); }
 
 function rotatePiece(dir = 1) {
   if (!G || G.over) return;
@@ -490,6 +560,7 @@ function rebuildGhost() {
     let color;
     if (piece.kind === 'blueprint') color = T.slotColor;
     else if (c.type === 'rainbow') color = '#ff8080';
+    else if (c.type === 'unique') color = '#ffd86b';
     else color = T.terrains[c.type].color;
     const mat = new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.82, emissive: res.ok ? '#000000' : '#aa0000', emissiveIntensity: 0.6 });
     const mesh = new THREE.Mesh(hexGeom(LAND_H), mat);
@@ -505,7 +576,7 @@ function rebuildGhost() {
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: res.ok ? '#2fe36b' : '#ff3b3b' }));
     line.userData.ownGeo = true; line.userData.ownMat = true;
     g.add(line);
-    const icon = piece.kind === 'blueprint' ? T.terrains[c.type].icon : c.type === 'rainbow' ? '🌈' : null;
+    const icon = piece.kind === 'blueprint' ? T.terrains[c.type].icon : c.type === 'rainbow' ? '🌈' : c.type === 'unique' ? T.uniques.find((u) => u.id === piece.uniqueId).icon : null;
     if (icon) {
       const sp = new THREE.Sprite(iconTexture(icon));
       sp.scale.set(0.6, 0.6, 1);
@@ -596,6 +667,9 @@ function bestKey() { return 'hexwelt-best-' + G.themeId; }
 function updateHUD() {
   if (!G) return;
   $('score').textContent = G.score;
+  const prevGoal = G.rewardStep === 0 ? 0 : G.nextReward - (REWARD_FIRST + 25 * G.rewardStep);
+  $('rewardProg').textContent = `${G.score}/${G.nextReward}`;
+  $('rewardBar').style.width = Math.max(0, Math.min(100, ((G.score - prevGoal) / (G.nextReward - prevGoal)) * 100)) + '%';
   $('themeName').textContent = `${T.icon} ${T.name}`;
   $('energyBox').classList.toggle('hidden', G.mode !== 'score');
   $('energy').textContent = G.energy;
@@ -639,6 +713,13 @@ function openMenu() {
     li.innerHTML = `<span class="ri">${s.icon}</span><b>${s.name}</b><span class="rc">${s.cells.map((c) => menuTheme.terrains[c[2]].icon).join('')}</span><span class="rb">+${s.bonus}</span>`;
     list.appendChild(li);
   }
+  const ul = $('uniques');
+  ul.innerHTML = '';
+  for (const u of menuTheme.uniques || []) {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="ri">${u.icon}</span><b>${u.name}</b><span class="rc">⭐×${u.mult} neben ${menuTheme.terrains[u.likes].icon}</span><span></span>`;
+    ul.appendChild(li);
+  }
   for (const mode of ['sandbox', 'score']) {
     const has = !!store.get('hexwelt-save-' + mode);
     $('cont-' + mode).classList.toggle('hidden', !has || (G && G.mode === mode && !G.over));
@@ -680,6 +761,7 @@ $('btnPlace').onclick = tryPlace;
 $('goAgain').onclick = () => startNew('score');
 $('goMenu').onclick = () => { $('gameover').classList.add('hidden'); openMenu(); };
 $('curWrap').onclick = () => rotatePiece(1);
+$('rwClaim').onclick = closeReward;
 
 // ---------------- Eingabe ----------------
 const raycaster = new THREE.Raycaster();
@@ -738,6 +820,7 @@ dom.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('keydown', (e) => {
   if (!G) return;
+  if (!$('reward').classList.contains('hidden')) { if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') closeReward(); return; }
   if (e.key === 'r' || e.key === 'R') rotatePiece(e.shiftKey ? -1 : 1);
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
   else if (e.key === 'Escape') ($('menu').classList.contains('hidden') ? openMenu() : G.over || closeMenu());
@@ -763,6 +846,10 @@ renderer.setAnimationLoop(() => {
   sun.position.set(tgt.x + 10, 22, tgt.z + 8);
   sun.target.position.copy(tgt);
   if (ambient) ambient.update(dt, tgt);
+  if (card3d && card3d.obj && !$('reward').classList.contains('hidden')) {
+    card3d.obj.rotation.y += dt * 0.6;
+    card3d.r.render(card3d.sc, card3d.cam);
+  }
   slotMat.opacity = 0.55 + Math.sin(time * 3) * 0.2;
   if (vis.ghost) {
     let ox = 0;
@@ -784,5 +871,6 @@ window.hexwelt = {
   get state() { return G; },
   camera, controls,
   validate: (q, r, rot) => validate(G.queue[0], q, r, rot),
+  reward() { const u = grantUnique(); updateHUD(); showRewardCard(u); },
   placeAt(q, r, rot = 0) { G.rot = rot; ghostHex = [q, r]; tryPlace(); },
 };

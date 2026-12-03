@@ -385,6 +385,108 @@ function snowfall(scene) {
   };
 }
 
+
+// ---------- Einzigartige Felder (Belohnungen) ----------
+
+function forestRing(b, rng, top, n = 7, rad = 0.66) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rng() * 0.4;
+    pine(b, Math.cos(a) * rad, top, Math.sin(a) * rad, 0.5 + rng() * 0.35, rng, ['#2e7d6a', '#3a8f6e', '#276b5a', '#2f7d4f'], '#eef6fb');
+  }
+}
+
+function uniqueCabin(b, rng, top) {
+  forestRing(b, rng, top, 8);
+  const ry = -0.5;
+  const wood = '#8b3a2e', beam = '#4a2a22', roof = '#93a8ad';
+  b.add('box', wood, 0, top, 0, 0.62, 0.45, 0.5, ry);
+  // Fachwerk vorne
+  for (const lx of [-0.29, 0, 0.29]) { const p = loc(0, 0, ry, lx, 0.255); b.add('box', beam, p.x, top, p.z, 0.04, 0.45, 0.02, ry); }
+  { const p = loc(0, 0, ry, 0, 0.255); b.add('box', beam, p.x, top + 0.2, p.z, 0.62, 0.04, 0.02, ry); }
+  b.add('roof', roof, 0, top + 0.45, 0, 0.78, 0.62, 0.62, ry);
+  { const p = loc(0, 0, ry, 0, 0.3); b.add('roof', '#a9bcc0', p.x, top + 0.45, p.z, 0.5, 0.42, 0.12, ry); }
+  for (const lx of [-0.15, 0.15]) { const p = loc(0, 0, ry, lx, 0.256); b.add('box', '#ffd45e', p.x, top + 0.07, p.z, 0.1, 0.12, 0.015, ry); }
+  { const p = loc(0, 0, ry, 0, 0.36); b.add('box', '#ffd45e', p.x, top + 0.58, p.z, 0.09, 0.11, 0.015, ry); }
+  { const p = loc(0, 0, ry, 0.18, -0.1); b.add('box', '#5b4a4a', p.x, top + 0.7, p.z, 0.07, 0.3, 0.07, ry); }
+  snowman(b, -0.32, top, -0.3, 0.6);
+}
+
+function uniqueIceFishing(b, rng, top) {
+  snowLumps(b, rng, top, 3);
+  b.add('cyl8', '#1f3a78', 0.25, top, 0.15, 0.32, 0.015, 0.32);
+  b.add('cyl8', '#eef6ff', 0.25, top, 0.15, 0.4, 0.008, 0.4);
+  b.add('box', '#c94a3a', -0.25, top, -0.15, 0.4, 0.32, 0.34, 0.4);
+  b.add('roof', '#f5faff', -0.25, top + 0.32, -0.15, 0.46, 0.2, 0.4, 0.4);
+  { const p = loc(-0.25, -0.15, 0.4, 0, 0.175); b.add('box', '#5a4636', p.x, top, p.z, 0.1, 0.2, 0.015, 0.4); }
+  // Angler
+  b.add('cyl6', '#3f6bd9', 0.05, top, 0.25, 0.1, 0.18, 0.1);
+  b.add('sphere', '#f1c9a5', 0.05, top + 0.24, 0.25, 0.09);
+  b.add('cyl8', '#d94a4a', 0.05, top + 0.27, 0.25, 0.1, 0.05, 0.1);
+  b.add('cyl6', '#6b4a33', 0.16, top + 0.15, 0.2, 0.012, 0.35, 0.012, 0, 0, -0.9);
+  b.add('cyl8', '#8b5a3c', -0.05, top, 0.42, 0.1, 0.09, 0.1);
+  b.add('cone4', '#f08a2b', 0.35, top, -0.35, 0.36, 0.34, 0.36, 0.3);
+}
+
+function uniqueChapel(b, rng, top) {
+  mountain(b, -0.3, top, -0.35, 0.7, 0.8, 0.4);
+  const ry = 0.6;
+  b.add('box', '#f2efe8', 0.1, top, 0.15, 0.34, 0.3, 0.52, ry);
+  b.add('roof', '#c9493f', 0.1, top + 0.3, 0.15, 0.42, 0.22, 0.58, ry);
+  const t = loc(0.1, 0.15, ry, 0, 0.3);
+  b.add('box', '#f2efe8', t.x, top, t.z, 0.2, 0.62, 0.2, ry);
+  b.add('cone4', '#c9493f', t.x, top + 0.62, t.z, 0.3, 0.34, 0.3, ry + Math.PI / 4);
+  b.add('box', '#e8c25a', t.x, top + 0.98, t.z, 0.02, 0.12, 0.02, ry);
+  b.add('box', '#e8c25a', t.x, top + 1.03, t.z, 0.08, 0.02, 0.02, ry);
+  const d = loc(0.1, 0.15, ry, 0, 0.41);
+  b.add('box', '#5a4636', d.x, top, d.z, 0.08, 0.14, 0.015, ry);
+  for (let i = 0; i < 4; i++) b.add('rock', '#aab4c4', 0.35 + i * 0.05, top, 0.45 - i * 0.12, 0.1, 0.04, 0.1, i);
+  pine(b, 0.5, top, -0.15, 0.5, rng);
+}
+
+function uniqueTownHall(b, rng, top) {
+  b.add('box', '#e8d9b0', 0, top, 0, 0.85, 0.42, 0.48);
+  b.add('roof', '#5a6fb0', 0, top + 0.42, 0, 0.9, 0.28, 0.54, Math.PI / 2);
+  for (let i = 0; i < 4; i++) b.add('box', '#ffd45e', -0.3 + i * 0.2, top + 0.15, 0.245, 0.08, 0.12, 0.015);
+  b.add('box', '#e8d9b0', 0, top + 0.42, 0, 0.26, 0.55, 0.26);
+  b.add('cyl8', '#ffffff', 0, top + 0.68, 0.135, 0.18, 0.02, 0.18, 0, Math.PI / 2);
+  b.add('box', '#2b2f3a', 0, top + 0.68, 0.15, 0.01, 0.06, 0.01);
+  b.add('cone4', '#5a6fb0', 0, top + 0.97, 0, 0.36, 0.38, 0.36, Math.PI / 4);
+  b.add('cyl6', '#555', 0, top + 1.3, 0, 0.02, 0.25, 0.02);
+  b.add('box', '#d94a4a', 0.06, top + 1.46, 0, 0.12, 0.08, 0.012);
+  // Brunnen + Bäume
+  b.add('cyl8', '#b8c4d2', 0, top, 0.52, 0.3, 0.07, 0.22);
+  b.add('cyl8', '#8fd3ff', 0, top + 0.07, 0.52, 0.22, 0.01, 0.15);
+  for (const x of [-0.55, 0.55]) pine(b, x, top, 0.3, 0.45, rng);
+}
+
+function uniqueIgloos(b, rng, top) {
+  const spots = [[-0.25, -0.22, 0.6], [0.35, -0.12, 0.46], [-0.12, 0.38, 0.42]];
+  for (const [x, z, s] of spots) {
+    b.add('sphere', '#f7fbff', x, top, z, s, s * 0.85, s);
+    const ry = Math.atan2(-x, -z) + Math.PI;
+    const e = loc(x, z, ry, 0, -s * 0.45);
+    b.add('cyl8', '#e3eef9', e.x, top, e.z, s * 0.35, s * 0.28, s * 0.35);
+    const d = loc(x, z, ry, 0, -s * 0.62);
+    b.add('box', '#3a4a6a', d.x, top, d.z, s * 0.18, s * 0.2, 0.01, ry);
+  }
+  // Lagerfeuer
+  for (let i = 0; i < 3; i++) b.add('cyl6', '#8b5a3c', 0.3, top, 0.35, 0.04, 0.25, 0.04, i, Math.PI / 2);
+  b.add('cone6', '#ff9a2b', 0.3, top + 0.02, 0.35, 0.12, 0.2, 0.12);
+  b.add('cone6', '#ffe066', 0.3, top + 0.02, 0.35, 0.06, 0.12, 0.06);
+}
+
+function uniqueHotSpring(b, rng, top) {
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    b.add('rock', pick(rng, ['#8e9bb0', '#9aa6b8', '#7d8aa0']), Math.cos(a) * 0.42, top, Math.sin(a) * 0.36, 0.2, 0.16, 0.2, i);
+  }
+  b.add('cyl8', '#6fd1c9', 0, top, 0, 0.78, 0.03, 0.66);
+  for (let i = 0; i < 4; i++) b.add('sphere', '#ffffff', -0.1 + i * 0.08, top + 0.2 + i * 0.13, 0.03 * i, 0.12 - i * 0.015);
+  mountain(b, 0.4, top, -0.45, 0.5, 0.55, 0.2);
+  b.add('box', '#8b5a3c', -0.45, top, 0.4, 0.26, 0.22, 0.22, 0.6);
+  b.add('roof', '#f5faff', -0.45, top + 0.22, 0.4, 0.32, 0.14, 0.26, 0.6);
+}
+
 export default {
   id: 'winter',
   name: 'Winterland',
@@ -411,6 +513,15 @@ export default {
     { id: 'observatory', name: 'Sternwarte', icon: '🔭', bonus: 20, cells: [[0, 0, 'rock'], [1, -1, 'rock'], [1, 0, 'snow']], build: buildObservatory },
     { id: 'skijump', name: 'Skisprungschanze', icon: '⛷️', bonus: 20, cells: [[-1, 0, 'rock'], [0, 0, 'snow'], [1, 0, 'snow']], build: buildSkiJump },
     { id: 'market', name: 'Weihnachtsmarkt', icon: '🎄', bonus: 20, cells: [[0, 0, 'snow'], [1, 0, 'village'], [0, 1, 'snow']], build: buildMarket },
+  ],
+  uniqueBase: { color: '#dde9f2', side: '#7a5a4c' },
+  uniques: [
+    { id: 'cabin', name: 'Waldhütte', icon: '🛖', likes: 'forest', mult: 2, build: uniqueCabin },
+    { id: 'icefishing', name: 'Eisangler-Camp', icon: '🎣', likes: 'water', mult: 2, build: uniqueIceFishing },
+    { id: 'chapel', name: 'Bergkapelle', icon: '⛪', likes: 'rock', mult: 2, build: uniqueChapel },
+    { id: 'townhall', name: 'Rathaus', icon: '🏛️', likes: 'village', mult: 2, build: uniqueTownHall },
+    { id: 'igloos', name: 'Iglu-Siedlung', icon: '🧊', likes: 'snow', mult: 2, build: uniqueIgloos },
+    { id: 'hotspring', name: 'Heiße Quelle', icon: '♨️', likes: 'rock', mult: 3, build: uniqueHotSpring },
   ],
   ambient: snowfall,
 };

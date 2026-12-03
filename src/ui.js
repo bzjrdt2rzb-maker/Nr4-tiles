@@ -42,13 +42,13 @@ export function drawPiece(cv, piece, rot, theme) {
       ctx.stroke();
       ctx.setLineDash([]);
     } else {
-      ctx.fillStyle = c.t === 'rainbow' ? rainbowFill(ctx, cx, cy, s) : theme.terrains[c.t].ui;
+      ctx.fillStyle = c.t === 'rainbow' ? rainbowFill(ctx, cx, cy, s) : c.t === 'unique' ? '#ffd86b' : theme.terrains[c.t].ui;
       ctx.fill();
       ctx.lineWidth = Math.max(1, s * 0.06);
       ctx.strokeStyle = 'rgba(30,50,90,.35)';
       ctx.stroke();
     }
-    const icon = c.t === 'rainbow' ? '🌈' : theme.terrains[c.t].icon;
+    const icon = c.t === 'rainbow' ? '🌈' : c.t === 'unique' ? theme.uniques.find((u) => u.id === piece.uniqueId).icon : theme.terrains[c.t].icon;
     ctx.font = `${Math.round(s * 0.85)}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -61,6 +61,10 @@ export function pieceLabel(piece, theme) {
   if (piece.kind === 'blueprint') {
     const sup = theme.supers.find((s) => s.id === piece.superId);
     return `${sup.icon} Bauplan: ${sup.name}`;
+  }
+  if (piece.kind === 'unique') {
+    const u = theme.uniques.find((x) => x.id === piece.uniqueId);
+    return `✨ ${u.name} (⭐×${u.mult} neben ${theme.terrains[u.likes].icon})`;
   }
   if (piece.kind === 'rainbow') return '🌈 Joker (passt überall)';
   const counts = {};

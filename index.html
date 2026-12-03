@@ -21,6 +21,7 @@
 <!-- Oben links: Punkte -->
 <div class="hud tl">
   <div class="stat"><span class="ico">⭐</span><span id="score">0</span></div>
+  <div class="rprog" title="Nächstes einzigartiges Feld"><span>🎁</span><div class="rbar"><div id="rewardBar"></div></div><small id="rewardProg"></small></div>
   <div class="stat energy hidden" id="energyBox" title="Bauenergie: jedes Teil kostet 1, gute Platzierungen und Super-Gebäude geben Energie zurück"><span class="ico">⚡</span><span id="energy">0</span></div>
   <div class="sub"><span id="themeName"></span> · <span id="modeLabel"></span><span id="bestBox" class="hidden"> · Rekord <b id="best">0</b></span></div>
 </div>
@@ -77,6 +78,24 @@
     </details>
     <h3>Super-Gebäude in diesem Land</h3>
     <ul id="recipes" class="recipes"></ul>
+    <h3>Einzigartige Felder 🎁</h3>
+    <small class="hint">Gibt es als Belohnung, wenn der 🎁-Balken voll ist. Kanten zur Lieblings-Feldart zählen mehrfach.</small>
+    <ul id="uniques" class="recipes"></ul>
+  </div>
+</div>
+
+<!-- Belohnung: einzigartiges Feld -->
+<div id="reward" class="overlay hidden">
+  <div id="rwCard" class="rcard">
+    <div class="rhead" id="rwName"></div>
+    <div class="rinfo">
+      <span class="rtag">✨ Einzigartiges Feld</span>
+      <span class="badge gold" id="rwMult">×2</span>
+      <span class="badge" id="rwLikes">🌲</span>
+    </div>
+    <canvas id="rwCanvas"></canvas>
+    <p id="rwDesc" class="rdesc"></p>
+    <button id="rwClaim" class="btn claim">🎁 Einsammeln</button>
   </div>
 </div>
 

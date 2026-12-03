@@ -81,3 +81,23 @@ summary { font-weight: 700; cursor: pointer; }
   .btn.big { height: 52px; padding: 0 16px; font-size: 16px; }
   .label { max-width: 180px; font-size: 12px; }
 }
+
+/* Belohnungs-Fortschritt */
+.rprog { display: flex; align-items: center; gap: 6px; background: var(--panel); border-radius: 999px; padding: 3px 10px 3px 7px; box-shadow: var(--shadow); font-weight: 700; }
+.rbar { width: 70px; height: 9px; border-radius: 9px; background: #dbe4f3; overflow: hidden; }
+#rewardBar { height: 100%; width: 0; background: linear-gradient(90deg, #c77bff, #ff8fd0); transition: width .4s; }
+.rprog small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.hint { opacity: .7; margin-top: -6px; }
+
+/* Belohnungskarte */
+.rcard { width: 100%; max-width: 360px; border-radius: 26px; overflow: hidden; background: #fbf3e4; box-shadow: 0 12px 40px rgba(0,0,0,.35); display: flex; flex-direction: column; }
+.rcard.pop { animation: cardpop .45s cubic-bezier(.2,1.4,.4,1); }
+@keyframes cardpop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.rhead { background: #8f4ff0; color: #fff; font-size: 26px; font-weight: 900; text-align: center; padding: 16px 12px; letter-spacing: .5px; }
+.rinfo { display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: #f3e2c2; }
+.rtag { flex: 1; font-weight: 800; color: #7a5326; }
+.badge { width: 44px; height: 44px; display: grid; place-items: center; background: #fff; border-radius: 12px; font-size: 22px; font-weight: 900; box-shadow: 0 2px 6px rgba(0,0,0,.1); }
+.badge.gold { background: #ffd84a; color: #8a5a00; font-size: 18px; }
+#rwCanvas { width: 100%; height: 240px; display: block; background: linear-gradient(#c9cde0, #ecc8f2); }
+.rdesc { margin: 12px 18px 0; font-size: 14px; text-align: center; color: #5a4630; }
+.claim { margin: 14px 18px 18px; width: auto; background: #c74fe0; color: #fff; font-size: 20px; }
