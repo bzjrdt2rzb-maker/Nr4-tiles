@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { MapControls } from 'three/addons/controls/MapControls.js';
-import { key, parseKey, hexToWorld, worldToHex, rotate, neighbors, DIRS } from './hex.js';
-import { Builder, mulberry32 } from './geo.js';
+import { key, parseKey, hexToWorld, worldToHex, rotate, neighbors, DIRS, edgeAngle, rotateSides } from './hex.js';
+import { Builder, mulberry32, hexBaseGeometry, wedgeSampler } from './geo.js';
 import { THEMES, getTheme, pickRandomTheme } from './themes/index.js';
 import { drawPiece, pieceLabel } from './ui.js';
 
@@ -9,6 +8,8 @@ const LAND_H = 0.3;
 const MAX_OPEN_BLUEPRINTS = 2;
 const START_ENERGY = 20;
 const REWARD_FIRST = 50;
+const CORE_BONUS = 3;     // Bonus, wenn ein Feld rundum von seiner Art umgeben ist
+const PERFECT_BONUS = 2;  // Bonus, wenn alle Kanten eines Teils passen
 const $ = (id) => document.getElementById(id);
 
 // ---------------- Speicher (robust gegen blockierten localStorage) ----------------
@@ -29,16 +30,6 @@ const dom = renderer.domElement;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 200);
-camera.position.set(0, 14, 12);
-
-const controls = new MapControls(camera, dom);
-controls.enableDamping = true;
-controls.dampingFactor = 0.12;
-controls.minDistance = 6;
-controls.maxDistance = 45;
-controls.minPolarAngle = 0.35;
-controls.maxPolarAngle = 1.15;
-controls.screenSpacePanning = false;
 
 const hemi = new THREE.HemisphereLight('#ffffff', '#8796b8', 1.6);
 scene.add(hemi);
@@ -52,33 +43,73 @@ scene.add(sun, sun.target);
 const world = new THREE.Group();
 scene.add(world);
 const decoMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const baseMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+
+// ---------------- Kamera (eigene, flüssige Steuerung) ----------------
+const rig = {
+  target: new THREE.Vector3(), dist: 16, az: 0, polar: 0.8,          // aktuell
+  tTarget: new THREE.Vector3(), tDist: 16, tAz: 0, tPolar: 0.8,       // Ziel (weich angenähert)
+  vel: new THREE.Vector3(),                                            // Schwung nach dem Wischen
+};
+const clampDist = (d) => Math.min(45, Math.max(5, d));
+const clampPolar = (p) => Math.min(1.2, Math.max(0.3, p));
+function updateCamera() {
+  const s = Math.sin(rig.polar);
+  camera.position.set(
+    rig.target.x + s * Math.sin(rig.az) * rig.dist,
+    rig.target.y + Math.cos(rig.polar) * rig.dist,
+    rig.target.z + s * Math.cos(rig.az) * rig.dist,
+  );
+  camera.lookAt(rig.target);
+  camera.updateMatrixWorld();
+}
+function setRig(o) {
+  if (o.target) { rig.target.copy(o.target); rig.tTarget.copy(o.target); }
+  if (o.dist != null) rig.dist = rig.tDist = clampDist(o.dist);
+  if (o.az != null) rig.az = rig.tAz = o.az;
+  if (o.polar != null) rig.polar = rig.tPolar = clampPolar(o.polar);
+  updateCamera();
+}
+function stepRig(dt) {
+  if (rig.vel.lengthSq() > 1e-5 && !pointers.size) {
+    rig.target.addScaledVector(rig.vel, dt);
+    rig.tTarget.addScaledVector(rig.vel, dt);
+    rig.vel.multiplyScalar(Math.exp(-dt * 5));
+  }
+  const k = 1 - Math.exp(-dt * 14);
+  rig.target.lerp(rig.tTarget, k);
+  rig.dist += (rig.tDist - rig.dist) * k;
+  rig.az += (rig.tAz - rig.az) * k;
+  rig.polar += (rig.tPolar - rig.polar) * k;
+  updateCamera();
+}
 
 // ---------------- Theme-abhängige Ressourcen ----------------
-let T = null;          // aktuelles Land
-let terrainMats = {};
-const hexGeoms = {};
+let T = null;
+let baseGeoCache = new Map();
 let ambient = null;
 const iconTex = {};
 
-function hexGeom(h) {
-  if (!hexGeoms[h]) hexGeoms[h] = new THREE.CylinderGeometry(0.97, 0.97, h, 6).translate(0, h / 2, 0);
-  return hexGeoms[h];
-}
 const heightOf = (type) => (T.terrains[type]?.height ?? LAND_H);
+function typeInfo(type) {
+  if (type === 'unique') { const ub = T.uniqueBase || { color: '#e6eef8', side: '#7a5a4c' }; return { h: LAND_H, top: ub.color, side: ub.side }; }
+  if (type === 'rainbow') return { h: LAND_H, top: '#ffffff', side: '#e0e0e0' };
+  if (type === 'slot') return { h: LAND_H, top: T.slotColor, side: T.frameColor };
+  const t = T.terrains[type];
+  return { h: t.height ?? LAND_H, top: t.color, side: t.side };
+}
+function baseGeometry(sides) {
+  const k = sides.join('|');
+  if (!baseGeoCache.has(k)) baseGeoCache.set(k, hexBaseGeometry(sides, typeInfo, 1));
+  return baseGeoCache.get(k);
+}
 
 function applyTheme(theme) {
   T = theme;
   scene.background = new THREE.Color(theme.background);
   scene.fog = new THREE.Fog(theme.background, 40, 90);
-  for (const m of Object.values(terrainMats)) m.forEach((x) => x.dispose());
-  terrainMats = {};
-  for (const [k, t] of Object.entries(theme.terrains)) {
-    const top = new THREE.MeshLambertMaterial({ color: t.color });
-    const side = new THREE.MeshLambertMaterial({ color: t.side });
-    terrainMats[k] = [side, top, side];
-  }
-  const ub = theme.uniqueBase || { color: '#e6eef8', side: '#7a5a4c' };
-  terrainMats.unique = [new THREE.MeshLambertMaterial({ color: ub.side }), new THREE.MeshLambertMaterial({ color: ub.color }), new THREE.MeshLambertMaterial({ color: ub.side })];
+  for (const g of baseGeoCache.values()) g.dispose();
+  baseGeoCache = new Map();
   if (ambient) ambient.dispose();
   ambient = theme.ambient ? theme.ambient(scene) : null;
   slotMat.color.set(theme.slotColor || '#ffffff');
@@ -108,6 +139,10 @@ const frontierGeom = new THREE.CylinderGeometry(0.9, 0.9, 0.02, 6);
 const slotGeom = new THREE.CylinderGeometry(0.88, 0.88, 0.05, 6).translate(0, 0.025, 0);
 
 // ---------------- Spielzustand ----------------
+// Feld: { q, r, type, seed }                     reines Feld
+//       { q, r, type: 'split', sides: [6], seed } geteiltes Feld (Seiten in DIRS-Reihenfolge)
+//       { q, r, type: 'unique', uid, seed }      einzigartiges Feld
+//       { q, r, type: null, slot: {bp, need} }   leeres Bauplan-Feld
 let G = null;
 const vis = { cells: new Map(), bps: new Map(), supers: new Map(), frontier: null, ghost: null };
 let ghostHex = null;
@@ -122,15 +157,19 @@ function weighted(entries) {
 }
 
 const SHAPES = [
-  [[[0, 0]], 18],
+  [[[0, 0]], 22],
   [[[0, 0], [1, 0]], 30],
-  [[[-1, 0], [0, 0], [1, 0]], 18],
-  [[[0, 0], [1, 0], [0, 1]], 20],
+  [[[-1, 0], [0, 0], [1, 0]], 16],
+  [[[0, 0], [1, 0], [0, 1]], 18],
   [[[-1, 0], [0, 0], [1, -1]], 14],
 ];
 
-function randomType() {
-  return weighted(Object.entries(T.terrains).map(([k, t]) => [k, t.weight]));
+const sideOf = (cell, d) => (!cell || cell.type == null ? null : cell.sides ? cell.sides[d] : cell.type);
+const isPure = (cell) => cell && cell.type && cell.type !== 'split' && cell.type !== 'unique';
+const specSides = (spec) => (Array.isArray(spec) ? spec : [spec, spec, spec, spec, spec, spec]);
+
+function randomType(except) {
+  return weighted(Object.entries(T.terrains).filter(([k]) => k !== except).map(([k, t]) => [k, t.weight]));
 }
 
 function openBlueprintCount() {
@@ -145,14 +184,19 @@ function genPiece() {
     const sup = T.supers[rint(T.supers.length)];
     return { kind: 'blueprint', superId: sup.id, cells: sup.cells.map((c) => [...c]) };
   }
-  if (Math.random() < 0.07) return { kind: 'rainbow', cells: [[0, 0, 'rainbow']] };
+  if (Math.random() < 0.06) return { kind: 'rainbow', cells: [[0, 0, 'rainbow']] };
+  if (Math.random() < 0.38) {
+    // geteiltes Feld: 3/3 (halb), 2/4 oder 1/5
+    const a = randomType(), b = randomType(a);
+    const nA = weighted([[3, 55], [2, 25], [4, 20]]);
+    const start = rint(6);
+    const sides = new Array(6).fill(b);
+    for (let i = 0; i < nA; i++) sides[(start + i) % 6] = a;
+    return { kind: 'terrain', cells: [[0, 0, sides]] };
+  }
   const shape = weighted(SHAPES);
-  const main = randomType();
-  const mixed = shape.length > 1 && Math.random() < 0.25;
-  return {
-    kind: 'terrain',
-    cells: shape.map(([q, r], i) => [q, r, mixed && i === shape.length - 1 ? randomType() : main]),
-  };
+  const t = randomType();
+  return { kind: 'terrain', cells: shape.map(([q, r]) => [q, r, t]) };
 }
 
 function newGame(mode, theme, preview = false) {
@@ -167,15 +211,14 @@ function newGame(mode, theme, preview = false) {
   for (let i = 0; i < 3; i++) G.queue.push(genPiece());
   ghostHex = null;
   rebuildAll();
-  controls.target.set(0, 0, 0);
-  camera.position.set(0, 14, 12);
+  setRig({ target: new THREE.Vector3(0, 0, 0), dist: 16, az: 0, polar: 0.8 });
   if (!preview) { updateHUD(); save(); }
 }
 
 // ---------- Serialisierung (Undo + Speichern) ----------
 function serialize() {
   return JSON.stringify({
-    themeId: G.themeId, mode: G.mode, score: G.score, energy: G.energy, placed: G.placed, over: G.over,
+    v: 2, themeId: G.themeId, mode: G.mode, score: G.score, energy: G.energy, placed: G.placed, over: G.over,
     cells: [...G.cells.values()], blueprints: G.blueprints, queue: G.queue,
     sinceBp: G.sinceBp, nextBpIn: G.nextBpIn, bpCounter: G.bpCounter, rot: G.rot,
     nextReward: G.nextReward, rewardStep: G.rewardStep, uniquesGot: G.uniquesGot,
@@ -191,7 +234,7 @@ function pushHistory() {
   if (G.history.length > 40) G.history.shift();
 }
 function undo() {
-  if (G.mode !== 'sandbox' || !G.history.length) return;
+  if (!G || G.mode !== 'sandbox' || !G.history.length) return;
   deserialize(G.history.pop(), true);
   rebuildAll();
   updateHUD();
@@ -199,27 +242,73 @@ function undo() {
 }
 function save() { if (G) store.set('hexwelt-save-' + G.mode, serialize()); }
 
+// ---------------- Gruppen / Kanten ----------------
+// Wie viele Nachbarn mit passender Kante an einem reinen Feld anliegen (0–6)
+function levelOf(cell) {
+  if (!isPure(cell) || cell.sup) return 0;
+  let n = 0;
+  for (let d = 0; d < 6; d++) {
+    const nb = G.cells.get(key(cell.q + DIRS[d][0], cell.r + DIRS[d][1]));
+    if (sideOf(nb, (d + 3) % 6) === cell.type) n++;
+  }
+  return n;
+}
+
+const uniqueById = (id) => T.uniques.find((u) => u.id === id);
+// Punkte für eine Kante; a/b: Seitentyp, ca/cb: Feld (für einzigartige Felder)
+function edgePoints(a, ca, b, cb) {
+  if (a == null || b == null) return 0;
+  if (a === 'unique' && b === 'unique') return 0;
+  if (a === 'unique') { const u = uniqueById(ca.uid); return u && u.likes === b ? u.mult : 0; }
+  if (b === 'unique') { const u = uniqueById(cb.uid); return u && u.likes === a ? u.mult : 0; }
+  return a === b ? 1 : 0;
+}
+
 // ---------------- Visuals ----------------
 function disposeObj(o) {
   o.traverse((c) => { if (c.isMesh && c.geometry && c.userData.ownGeo) c.geometry.dispose(); });
 }
 
+function cellSides(cell) {
+  if (cell.type === 'unique') return specSides('unique');
+  return cell.sides || specSides(cell.type);
+}
+
+function buildCellDeco(b, cell) {
+  const rng = mulberry32(cell.seed);
+  if (cell.type === 'unique') { uniqueById(cell.uid).build(b, rng, LAND_H); return; }
+  if (cell.sup) return;
+  const sides = cellSides(cell);
+  const groups = {};
+  sides.forEach((t, i) => { (groups[t] = groups[t] || []).push(i); });
+  const level = levelOf(cell);
+  for (const [type, idxs] of Object.entries(groups)) {
+    T.terrains[type].deco(b, { rng, top: heightOf(type), frac: idxs.length / 6, level: idxs.length === 6 ? level : 0, pt: wedgeSampler(rng, idxs) });
+  }
+  // Kanten-Deko: verbindet gleiche Nachbarn (Gebirge, Waldränder, Wege)
+  for (let d = 0; d < 3; d++) {
+    const nb = G.cells.get(key(cell.q + DIRS[d][0], cell.r + DIRS[d][1]));
+    if (!nb || nb.sup || nb.type === 'unique') continue;
+    const s = sides[d];
+    if (s !== sideOf(nb, (d + 3) % 6) || !T.edgeDeco?.[s]) continue;
+    const o = hexToWorld(DIRS[d][0], DIRS[d][1]);
+    const big = levelOf(cell) >= 3 && levelOf(nb) >= 3;
+    T.edgeDeco[s](b, mulberry32(cell.seed + d * 7919), o.x / 2, o.z / 2, edgeAngle(d), heightOf(s), big);
+  }
+}
+
 function makeCellVisual(cell) {
-  const t = cell.type === 'unique' ? T.uniques.find((u) => u.id === cell.uid) : T.terrains[cell.type];
   const g = new THREE.Group();
-  const h = heightOf(cell.type);
-  const base = new THREE.Mesh(hexGeom(h), terrainMats[cell.type]);
+  const base = new THREE.Mesh(baseGeometry(cellSides(cell)), baseMat);
   base.receiveShadow = true;
   g.add(base);
-  if (!cell.sup) {
-    const b = new Builder();
-    if (cell.type === 'unique') t.build(b, mulberry32(cell.seed), h); else t.deco(b, mulberry32(cell.seed), h);
-    const geo = b.build();
-    if (geo) {
-      const m = new THREE.Mesh(geo, decoMat);
-      m.castShadow = true; m.receiveShadow = true; m.userData.ownGeo = true;
-      g.add(m);
-    }
+  const b = new Builder();
+  buildCellDeco(b, cell);
+  const geo = b.build();
+  if (geo) {
+    const m = new THREE.Mesh(geo, decoMat);
+    m.castShadow = true; m.receiveShadow = true; m.userData.ownGeo = true;
+    g.add(m);
   }
   const { x, z } = hexToWorld(cell.q, cell.r);
   g.position.set(x, 0, z);
@@ -230,6 +319,7 @@ function setCellVisual(cell, animate) {
   const k = key(cell.q, cell.r);
   const old = vis.cells.get(k);
   if (old) { world.remove(old); disposeObj(old); }
+  if (cell.type == null) { vis.cells.delete(k); return; }
   const g = makeCellVisual(cell);
   world.add(g);
   vis.cells.set(k, g);
@@ -265,11 +355,9 @@ function makeBlueprintVisual(bp) {
       g.add(sp);
     }
   }
-  const geo = b.build();
-  const frame = new THREE.Mesh(geo, decoMat);
+  const frame = new THREE.Mesh(b.build(), decoMat);
   frame.castShadow = true; frame.receiveShadow = true; frame.userData.ownGeo = true;
   g.add(frame);
-  // Symbol des Bauplan-Ziels über dem Bauplan
   const c = centroid(bp.cells);
   const sp = new THREE.Sprite(iconTexture(def.icon));
   sp.scale.set(0.95, 0.95, 1);
@@ -355,56 +443,64 @@ function rebuildAll() {
 
 // ---------------- Regeln ----------------
 function placedCells(piece, q, r, rot) {
-  return piece.cells.map(([dq, dr, t]) => {
+  return piece.cells.map(([dq, dr, spec]) => {
     const [a, b] = rotate(dq, dr, rot);
-    return { q: q + a, r: r + b, type: t };
+    return { q: q + a, r: r + b, spec: Array.isArray(spec) ? rotateSides(spec, rot) : spec };
   });
 }
+
+// Seite eines (noch nicht gesetzten) Teil-Feldes
+function specSide(spec, d) { return Array.isArray(spec) ? spec[d] : spec; }
 
 function validate(piece, q, r, rot) {
   const cells = placedCells(piece, q, r, rot);
   const own = new Set(cells.map((c) => key(c.q, c.r)));
   let touching = false;
+  const edges = [];
   for (const c of cells) {
     const ex = G.cells.get(key(c.q, c.r));
     if (piece.kind === 'blueprint') {
-      if (ex) return { ok: false, cells, reason: 'Der Bauplan braucht freie Felder' };
+      if (ex) return { ok: false, cells, edges, reason: 'Der Bauplan braucht freie Felder' };
     } else if (ex) {
-      if (ex.type != null) return { ok: false, cells, reason: 'Feld ist schon belegt' };
+      if (ex.type != null) return { ok: false, cells, edges, reason: 'Feld ist schon belegt' };
       const need = ex.slot.need;
-      if (c.type !== 'rainbow' && c.type !== need) return { ok: false, cells, reason: `Hier passt nur ${T.terrains[need].icon} ${T.terrains[need].name}` };
-      c.slot = true;
+      if (Array.isArray(c.spec)) return { ok: false, cells, edges, reason: `Baupläne brauchen ganze Felder: ${T.terrains[need].icon} ${T.terrains[need].name}` };
+      if (c.spec !== 'rainbow' && c.spec !== need) return { ok: false, cells, edges, reason: `Hier passt nur ${T.terrains[need].icon} ${T.terrains[need].name}` };
+      c.slot = need;
       touching = true;
     }
-    for (const [nq, nr] of neighbors(c.q, c.r)) {
-      const nk = key(nq, nr);
-      if (!own.has(nk) && G.cells.has(nk)) touching = true;
+    for (let d = 0; d < 6; d++) {
+      const nk = key(c.q + DIRS[d][0], c.r + DIRS[d][1]);
+      if (own.has(nk)) continue;
+      const nb = G.cells.get(nk);
+      if (!nb) continue;
+      touching = true;
+      if (piece.kind === 'blueprint' || nb.type == null) continue;
+      const mine = c.slot || specSide(c.spec, d), theirs = sideOf(nb, (d + 3) % 6);
+      const match = mine === 'rainbow' || edgePoints(mine, { uid: piece.uniqueId }, theirs, nb) > 0;
+      edges.push({ q: c.q, r: c.r, d, match });
     }
   }
-  if (!touching) return { ok: false, cells, reason: 'Muss an dein Land angrenzen' };
-  return { ok: true, cells };
+  if (!touching) return { ok: false, cells, edges, reason: 'Muss an dein Land angrenzen' };
+  return { ok: true, cells, edges };
 }
 
-const uniqueDef = (cell) => T.uniques.find((u) => u.id === cell.uid);
-// Punkte für eine Kante zwischen zwei Feldern
-function edgePoints(a, b) {
-  if (a.type == null || b.type == null) return 0;
-  if (a.type === 'unique' && b.type === 'unique') return 0;
-  if (a.type === 'unique') { const u = uniqueDef(a); return u && u.likes === b.type ? u.mult : 0; }
-  if (b.type === 'unique') { const u = uniqueDef(b); return u && u.likes === a.type ? u.mult : 0; }
-  return a.type === b.type ? 1 : 0;
-}
-
+// Joker: jede Seite übernimmt die Seite des Nachbarn
 function resolveRainbow(c) {
   const ex = G.cells.get(key(c.q, c.r));
   if (ex && ex.slot) return ex.slot.need;
+  const sides = [];
   const counts = {};
-  for (const [nq, nr] of neighbors(c.q, c.r)) {
-    const n = G.cells.get(key(nq, nr));
-    if (n && n.type && n.type !== 'unique') counts[n.type] = (counts[n.type] || 0) + 1;
+  for (let d = 0; d < 6; d++) {
+    const nb = G.cells.get(key(c.q + DIRS[d][0], c.r + DIRS[d][1]));
+    const s = sideOf(nb, (d + 3) % 6);
+    sides[d] = s && s !== 'unique' ? s : null;
+    if (sides[d]) counts[sides[d]] = (counts[sides[d]] || 0) + 1;
   }
   const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-  return best ? best[0] : T.defaultType;
+  const fill = best ? best[0] : T.defaultType;
+  const out = sides.map((s) => s || fill);
+  return out.every((s) => s === out[0]) ? out[0] : out;
 }
 
 function tryPlace() {
@@ -414,41 +510,66 @@ function tryPlace() {
   if (!res.ok) { toast(res.reason); shakeGhost(); return; }
   pushHistory();
 
-  let points = 0, bonus = 0, bonusEnergy = 0;
+  let points = 0, bonus = 0, bonusEnergy = 0, mismatches = 0, external = 0;
   const center = centroid(res.cells.map((c) => [c.q, c.r]));
+  const texts = [];
 
   if (piece.kind === 'blueprint') {
     const id = ++G.bpCounter;
-    const bp = { id, superId: piece.superId, seed: rint(1e9), cells: res.cells.map((c) => [c.q, c.r, c.type]), done: false };
+    const bp = { id, superId: piece.superId, seed: rint(1e9), cells: res.cells.map((c) => [c.q, c.r, c.spec]), done: false };
     G.blueprints[id] = bp;
-    for (const c of res.cells) G.cells.set(key(c.q, c.r), { q: c.q, r: c.r, type: null, slot: { bp: id, need: c.type }, seed: rint(1e9) });
+    for (const c of res.cells) G.cells.set(key(c.q, c.r), { q: c.q, r: c.r, type: null, slot: { bp: id, need: c.spec }, seed: rint(1e9) });
     setBlueprintVisual(bp);
   } else {
     const newKeys = new Set(res.cells.map((c) => key(c.q, c.r)));
     const touched = new Set();
+    const levelsBefore = new Map();
+    const affected = new Set(newKeys);
+    for (const c of res.cells) for (const [nq, nr] of neighbors(c.q, c.r)) if (G.cells.get(key(nq, nr))?.type) affected.add(key(nq, nr));
+    for (const k of affected) { const cell = G.cells.get(k); if (cell) levelsBefore.set(k, levelOf(cell)); }
+
     for (const c of res.cells) {
-      const type = c.type === 'rainbow' ? resolveRainbow(c) : c.type;
-      c.final = type;
+      const spec = c.spec === 'rainbow' ? resolveRainbow(c) : c.spec;
       const k = key(c.q, c.r);
       const ex = G.cells.get(k);
-      if (ex) { ex.type = type; touched.add(ex.slot.bp); } else G.cells.set(k, { q: c.q, r: c.r, type, seed: rint(1e9), ...(piece.kind === 'unique' ? { uid: piece.uniqueId } : {}) });
-      setCellVisual(G.cells.get(k), true);
+      const cell = ex || { q: c.q, r: c.r, seed: rint(1e9) };
+      if (Array.isArray(spec)) { cell.type = 'split'; cell.sides = spec; } else { cell.type = spec; delete cell.sides; }
+      if (piece.kind === 'unique') cell.uid = piece.uniqueId;
+      if (ex) touched.add(ex.slot.bp); else G.cells.set(k, cell);
     }
     for (const c of res.cells) {
-      for (const [nq, nr] of neighbors(c.q, c.r)) {
-        const nk = key(nq, nr);
+      const cell = G.cells.get(key(c.q, c.r));
+      for (let d = 0; d < 6; d++) {
+        const nk = key(c.q + DIRS[d][0], c.r + DIRS[d][1]);
         if (newKeys.has(nk)) continue;
-        const n = G.cells.get(nk);
-        if (n) points += edgePoints(G.cells.get(key(c.q, c.r)), n);
+        const nb = G.cells.get(nk);
+        if (!nb || nb.type == null) continue;
+        external++;
+        const p = edgePoints(sideOf(cell, d), cell, sideOf(nb, (d + 3) % 6), nb);
+        points += p;
+        if (!p) mismatches++;
       }
     }
+    if (external >= 2 && mismatches === 0) { bonus += PERFECT_BONUS; bonusEnergy += 1; texts.push('✨ Perfekt!'); }
+
+    // Gruppen-Kerne (rundum gleiche Art) belohnen
+    for (const k of affected) {
+      const cell = G.cells.get(k);
+      if (!cell || cell.core) continue;
+      if (levelOf(cell) === 6 && (levelsBefore.get(k) ?? 0) < 6) {
+        cell.core = true;
+        bonus += CORE_BONUS;
+        texts.push(T.clusterNames?.[cell.type] || 'Kern!');
+      }
+    }
+
     for (const id of touched) {
       const bp = G.blueprints[id];
       const complete = bp.cells.every(([q, r]) => G.cells.get(key(q, r)).type != null);
       if (complete) {
         bp.done = true;
         const def = T.supers.find((s) => s.id === bp.superId);
-        for (const [q, r] of bp.cells) { const cell = G.cells.get(key(q, r)); cell.sup = id; setCellVisual(cell, false); }
+        for (const [q, r] of bp.cells) G.cells.get(key(q, r)).sup = id;
         setBlueprintVisual(bp);
         setSuperVisual(bp, true);
         bonus += def.bonus;
@@ -460,10 +581,15 @@ function tryPlace() {
         setBlueprintVisual(bp);
       }
     }
+    for (const k of affected) {
+      const cell = G.cells.get(k);
+      if (cell && cell.type != null) setCellVisual(cell, newKeys.has(k));
+    }
   }
 
   G.score += points + bonus;
   if (points + bonus > 0) floatText(center.x, center.z, `+${points + bonus}`);
+  texts.forEach((t, i) => setTimeout(() => floatText(center.x, center.z, t, 'label'), 250 + i * 350));
   if (G.mode === 'score') {
     const divisor = 2 + Math.floor(G.placed / 50);
     const gain = Math.floor(points / divisor) + bonusEnergy;
@@ -488,8 +614,15 @@ function tryPlace() {
   if (G.mode === 'score' && G.energy <= 0) gameOver();
   else {
     save();
-    if (reward) setTimeout(() => showRewardCard(reward), bonus ? 1600 : 500);
+    if (reward) setTimeout(() => showRewardCard(reward), bonus >= 20 ? 1600 : 500);
   }
+}
+
+function rotatePiece(dir = 1) {
+  if (!G || G.over) return;
+  G.rot = (G.rot + dir + 6) % 6;
+  rebuildGhost();
+  updateHUD();
 }
 
 // ---------------- Einzigartige Felder (Belohnungen) ----------------
@@ -497,7 +630,8 @@ function grantUnique() {
   const all = T.uniques || [];
   if (!all.length) return null;
   const fresh = all.filter((u) => !G.uniquesGot.includes(u.id));
-  const u = (fresh.length ? fresh : all)[rint(fresh.length ? fresh.length : all.length)];
+  const pool = fresh.length ? fresh : all;
+  const u = pool[rint(pool.length)];
   G.uniquesGot.push(u.id);
   G.queue.unshift({ kind: 'unique', uniqueId: u.id, cells: [[0, 0, 'unique']] });
   return u;
@@ -525,58 +659,62 @@ function showRewardCard(u) {
     card3d = { r, sc, cam, obj: null };
   }
   if (card3d.obj) { card3d.sc.remove(card3d.obj); disposeObj(card3d.obj); }
-  const obj = makeCellVisual({ q: 0, r: 0, type: 'unique', uid: u.id, seed: 7 });
+  const obj = makeCellVisual({ q: 9999, r: 9999, type: 'unique', uid: u.id, seed: 7 });
+  obj.position.set(0, 0, 0);
   card3d.sc.add(obj);
   card3d.obj = obj;
   const w = cv.clientWidth || 260, h = cv.clientHeight || 220;
   card3d.r.setSize(w, h, false);
   card3d.cam.aspect = w / h;
   card3d.cam.updateProjectionMatrix();
-  confettiCard();
+  const el = $('rwCard'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
 }
-function confettiCard() { const el = $('rwCard'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
 function closeReward() { $('reward').classList.add('hidden'); }
 
-function rotatePiece(dir = 1) {
-  if (!G || G.over) return;
-  G.rot = (G.rot + dir + 6) % 6;
-  rebuildGhost();
-  updateHUD();
-}
-
-// ---------------- Geist-Vorschau ----------------
-const ghostMats = { valid: null, invalid: null };
+// ---------------- Vorschau ("Geist") ----------------
 let ghostRainbowMats = [];
+let ghostSet = new Set();
+const edgeBarGeo = new THREE.BoxGeometry(0.7, 0.06, 0.09);
+const edgeOkMat = new THREE.MeshBasicMaterial({ color: '#2fe36b' });
+const edgeBadMat = new THREE.MeshBasicMaterial({ color: '#ff3b3b' });
+
 function rebuildGhost() {
-  if (vis.ghost) { scene.remove(vis.ghost); vis.ghost.traverse((o) => { if (o.material && o.userData.ownMat) o.material.dispose(); if (o.geometry && o.userData.ownGeo) o.geometry.dispose(); }); vis.ghost = null; }
+  if (vis.ghost) {
+    scene.remove(vis.ghost);
+    vis.ghost.traverse((o) => { if (o.material && o.userData.ownMat) o.material.dispose(); if (o.geometry && o.userData.ownGeo) o.geometry.dispose(); });
+    vis.ghost = null;
+  }
   ghostRainbowMats = [];
-  $('btnPlace').classList.toggle('hidden', !(ghostHex && lastPointerType !== 'mouse' && G && !G.over));
+  ghostSet = new Set();
+  const touchGhost = !!(ghostHex && lastPointerType !== 'mouse' && G && !G.over);
+  $('btnPlace').classList.toggle('hidden', !touchGhost);
+  $('btnCancel').classList.toggle('hidden', !touchGhost);
+  $('btnRotate').classList.toggle('hidden', touchGhost);
   if (!G || G.over || !ghostHex) return;
   const piece = G.queue[0];
   const res = validate(piece, ghostHex[0], ghostHex[1], G.rot);
   const g = new THREE.Group();
   for (const c of res.cells) {
+    ghostSet.add(key(c.q, c.r));
     const { x, z } = hexToWorld(c.q, c.r);
-    let color;
-    if (piece.kind === 'blueprint') color = T.slotColor;
-    else if (c.type === 'rainbow') color = '#ff8080';
-    else if (c.type === 'unique') color = '#ffd86b';
-    else color = T.terrains[c.type].color;
-    const mat = new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.82, emissive: res.ok ? '#000000' : '#aa0000', emissiveIntensity: 0.6 });
-    const mesh = new THREE.Mesh(hexGeom(LAND_H), mat);
+    let sides;
+    if (piece.kind === 'blueprint') sides = specSides('slot');
+    else sides = specSides(c.spec);
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.88, side: THREE.DoubleSide, emissive: res.ok ? '#000000' : '#aa0000', emissiveIntensity: 0.6 });
+    const mesh = new THREE.Mesh(baseGeometry(sides), mat);
     mesh.userData.ownMat = true;
     mesh.position.set(x, 0, z);
     g.add(mesh);
-    if (c.type === 'rainbow') ghostRainbowMats.push(mat);
+    if (c.spec === 'rainbow') ghostRainbowMats.push(mat);
     const pts = [];
     for (let i = 0; i <= 6; i++) {
       const a = (Math.PI / 180) * (60 * i + 30);
-      pts.push(new THREE.Vector3(x + Math.cos(a) * 0.97, LAND_H + 0.02, z + Math.sin(a) * 0.97));
+      pts.push(new THREE.Vector3(x + Math.cos(a), LAND_H + 0.02, z + Math.sin(a)));
     }
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: res.ok ? '#2fe36b' : '#ff3b3b' }));
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: res.ok ? '#ffffff' : '#ff3b3b' }));
     line.userData.ownGeo = true; line.userData.ownMat = true;
     g.add(line);
-    const icon = piece.kind === 'blueprint' ? T.terrains[c.type].icon : c.type === 'rainbow' ? '🌈' : c.type === 'unique' ? T.uniques.find((u) => u.id === piece.uniqueId).icon : null;
+    const icon = piece.kind === 'blueprint' ? T.terrains[c.spec].icon : c.spec === 'rainbow' ? '🌈' : c.spec === 'unique' ? uniqueById(piece.uniqueId).icon : null;
     if (icon) {
       const sp = new THREE.Sprite(iconTexture(icon));
       sp.scale.set(0.6, 0.6, 1);
@@ -584,7 +722,17 @@ function rebuildGhost() {
       g.add(sp);
     }
   }
-  g.userData.ok = res.ok;
+  // grüne/rote Markierungen an jeder Kante zum bestehenden Land
+  if (res.ok) {
+    for (const e of res.edges) {
+      const { x, z } = hexToWorld(e.q, e.r);
+      const o = hexToWorld(DIRS[e.d][0], DIRS[e.d][1]);
+      const bar = new THREE.Mesh(edgeBarGeo, e.match ? edgeOkMat : edgeBadMat);
+      bar.position.set(x + o.x * 0.47, LAND_H + 0.05, z + o.z * 0.47);
+      bar.rotation.y = -(edgeAngle(e.d) + Math.PI / 2);
+      g.add(bar);
+    }
+  }
   scene.add(g);
   vis.ghost = g;
 }
@@ -640,7 +788,7 @@ function floatText(x, z, text, cls = '') {
   el.className = 'float ' + cls;
   el.textContent = text;
   el.style.left = ((v.x + 1) / 2) * window.innerWidth + 'px';
-  el.style.top = ((1 - v.y) / 2) * window.innerHeight + (cls ? 28 : 0) + 'px';
+  el.style.top = ((1 - v.y) / 2) * window.innerHeight + (cls === 'energy' ? 28 : cls === 'label' ? -34 : 0) + 'px';
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 1300);
 }
@@ -766,6 +914,8 @@ function continueSaved(mode) {
   closeMenu();
 }
 
+function cancelGhost() { ghostHex = null; rebuildGhost(); }
+
 $('btnSandbox').onclick = () => startNew('sandbox');
 $('btnScore').onclick = () => startNew('score');
 $('cont-sandbox').onclick = () => continueSaved('sandbox');
@@ -775,58 +925,141 @@ $('btnMenu').onclick = openMenu;
 $('btnRotate').onclick = () => rotatePiece(1);
 $('btnUndo').onclick = undo;
 $('btnPlace').onclick = tryPlace;
+$('btnCancel').onclick = cancelGhost;
 $('goAgain').onclick = () => startNew('score');
 $('goMenu').onclick = () => { $('gameover').classList.add('hidden'); openMenu(); };
 $('curWrap').onclick = () => rotatePiece(1);
 $('rwClaim').onclick = closeReward;
 
 // ---------------- Eingabe ----------------
+// Touch:  Feld antippen = Vorschau · Vorschau antippen oder mit 2 Fingern drehen = Teil drehen ·
+//         Vorschau ziehen = verschieben · ✓ = setzen · sonst: 1 Finger verschieben, 2 Finger zoomen/drehen
+// Maus:   Vorschau folgt der Maus · Klick = setzen · Ziehen = verschieben · Rechts ziehen = Kamera drehen ·
+//         Rechtsklick / R = Teil drehen · Mausrad = Zoom · Q/E = Kamera drehen
 const raycaster = new THREE.Raycaster();
-const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -LAND_H);
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -LAND_H);
 const ndc = new THREE.Vector2();
-const hit = new THREE.Vector3();
 let lastPointerType = 'mouse';
 
-function hexAt(clientX, clientY) {
+function groundAt(clientX, clientY) {
   const r = dom.getBoundingClientRect();
   ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
-  if (!raycaster.ray.intersectPlane(plane, hit)) return null;
-  return worldToHex(hit.x, hit.z);
+  const p = new THREE.Vector3();
+  return raycaster.ray.intersectPlane(groundPlane, p) ? p : null;
+}
+function hexAt(clientX, clientY) {
+  const p = groundAt(clientX, clientY);
+  return p ? worldToHex(p.x, p.z) : null;
 }
 
-const pointers = new Set();
-let down = null;
+const pointers = new Map();
+let mode = null;      // 'tap' | 'orbitTap' | 'pan' | 'orbit' | 'ghost' | 'gesture' | 'idle'
+let start = null;     // Startdaten der aktuellen Geste
+let lastMove = 0;
+
+function midAndSpan() {
+  const [a, b] = [...pointers.values()];
+  return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x) };
+}
+function startGesture() {
+  const m = midAndSpan();
+  start = { ...m, dist: rig.dist, prevAng: m.ang, twist: 0, anchor: groundAt(m.mx, m.my) };
+  mode = 'gesture';
+}
+const normAng = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
 dom.addEventListener('pointerdown', (e) => {
-  pointers.add(e.pointerId);
+  if (!G) return;
+  try { dom.setPointerCapture(e.pointerId); } catch { /* egal */ }
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   lastPointerType = e.pointerType;
-  down = pointers.size === 1 ? { x: e.clientX, y: e.clientY, button: e.button, moved: false } : null;
-});
-dom.addEventListener('pointermove', (e) => {
-  if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.moved = true;
-  if (e.pointerType === 'mouse' && pointers.size === 0 && G && !G.over) {
-    lastPointerType = 'mouse';
+  rig.vel.set(0, 0, 0);
+  rig.tTarget.copy(rig.target); rig.tDist = rig.dist; rig.tAz = rig.az; rig.tPolar = rig.polar;
+  if (pointers.size === 1) {
     const h = hexAt(e.clientX, e.clientY);
-    if (h && (!ghostHex || h[0] !== ghostHex[0] || h[1] !== ghostHex[1])) { ghostHex = h; rebuildGhost(); }
+    start = { x: e.clientX, y: e.clientY, hex: h, ghost: ghostHex ? [...ghostHex] : null, onGhost: !!(h && ghostSet.has(key(h[0], h[1])) && e.pointerType !== 'mouse') };
+    mode = e.pointerType === 'mouse' && e.button === 2 ? 'orbitTap' : 'tap';
+  } else if (pointers.size === 2) {
+    startGesture();
+  } else {
+    mode = 'idle';
   }
 });
-function endPointer(e) {
-  pointers.delete(e.pointerId);
-  if (e.type !== 'pointerup' || !down || down.moved || !G || G.over) { if (pointers.size === 0) down = null; return; }
-  const d = down;
-  down = null;
-  if (d.button === 2) { rotatePiece(1); return; }
-  const h = hexAt(e.clientX, e.clientY);
-  if (!h) return;
-  if (e.pointerType === 'mouse') {
-    ghostHex = h;
-    tryPlace();
-  } else if (ghostHex && ghostHex[0] === h[0] && ghostHex[1] === h[1]) {
-    tryPlace();
-  } else {
-    ghostHex = h;
-    rebuildGhost();
+
+dom.addEventListener('pointermove', (e) => {
+  if (!G) return;
+  const p = pointers.get(e.pointerId);
+  if (!p) {
+    // Maus ohne gedrückte Taste: Vorschau folgt
+    if (e.pointerType === 'mouse' && !G.over && $('reward').classList.contains('hidden')) {
+      lastPointerType = 'mouse';
+      const h = hexAt(e.clientX, e.clientY);
+      if (h && (!ghostHex || h[0] !== ghostHex[0] || h[1] !== ghostHex[1])) { ghostHex = h; rebuildGhost(); }
+    }
+    return;
   }
+  const px = p.x, py = p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  const now = performance.now();
+
+  if ((mode === 'tap' || mode === 'orbitTap') && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) {
+    if (mode === 'orbitTap') mode = 'orbit';
+    else if (start.onGhost) mode = 'ghost';
+    else { mode = 'pan'; start.anchor = groundAt(start.x, start.y); }
+  }
+  if (mode === 'pan' && start.anchor) {
+    const g = groundAt(e.clientX, e.clientY);
+    if (g) {
+      const delta = start.anchor.clone().sub(g).setY(0);
+      rig.target.add(delta); rig.tTarget.copy(rig.target);
+      updateCamera();
+      const dt = Math.max(1, now - lastMove) / 1000;
+      rig.vel.lerp(delta.divideScalar(dt), 0.5);
+    }
+  } else if (mode === 'orbit') {
+    rig.az = rig.tAz = rig.az - (e.clientX - px) * 0.008;
+    rig.polar = rig.tPolar = clampPolar(rig.polar - (e.clientY - py) * 0.005);
+    updateCamera();
+  } else if (mode === 'ghost') {
+    const h = hexAt(e.clientX, e.clientY);
+    if (h && start.hex && start.ghost) {
+      const nh = [start.ghost[0] + h[0] - start.hex[0], start.ghost[1] + h[1] - start.hex[1]];
+      if (!ghostHex || nh[0] !== ghostHex[0] || nh[1] !== ghostHex[1]) { ghostHex = nh; rebuildGhost(); }
+    }
+  } else if (mode === 'gesture' && pointers.size === 2) {
+    const m = midAndSpan();
+    rig.dist = rig.tDist = clampDist(start.dist * (start.d / Math.max(20, m.d)));
+    const da = normAng(m.ang - start.prevAng);
+    start.prevAng = m.ang;
+    if (ghostHex && lastPointerType !== 'mouse') {
+      // mit zwei Fingern drehen = Teil drehen (in 60°-Schritten)
+      start.twist += da;
+      if (Math.abs(start.twist) > 0.55) { const s = Math.sign(start.twist); rotatePiece(s); start.twist -= s * 1.047; }
+    } else {
+      rig.az = rig.tAz = rig.az + da;
+    }
+    updateCamera();
+    if (start.anchor) {
+      const g = groundAt(m.mx, m.my);
+      if (g) { rig.target.add(start.anchor.clone().sub(g).setY(0)); rig.tTarget.copy(rig.target); updateCamera(); }
+    }
+  }
+  lastMove = now;
+});
+
+function endPointer(e) {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.delete(e.pointerId);
+  if (!G) return;
+  if (e.type === 'pointerup' && pointers.size === 0) {
+    if (mode === 'tap') handleTap(e);
+    else if (mode === 'orbitTap') rotatePiece(1);
+    else if (mode === 'pan' && performance.now() - lastMove > 80) rig.vel.set(0, 0, 0);
+  }
+  if (mode !== 'pan' || e.type !== 'pointerup') rig.vel.set(0, 0, 0);
+  if (pointers.size === 0) mode = null;
+  else mode = 'idle'; // nach Zwei-Finger-Geste nicht springen
 }
 dom.addEventListener('pointerup', endPointer);
 dom.addEventListener('pointercancel', endPointer);
@@ -834,11 +1067,33 @@ dom.addEventListener('pointerleave', (e) => {
   if (e.pointerType === 'mouse' && ghostHex && pointers.size === 0) { ghostHex = null; rebuildGhost(); }
 });
 dom.addEventListener('contextmenu', (e) => e.preventDefault());
+dom.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  rig.tDist = clampDist(rig.tDist * Math.exp(e.deltaY * 0.0012));
+}, { passive: false });
+
+function handleTap(e) {
+  if (G.over) return;
+  const h = hexAt(e.clientX, e.clientY);
+  if (!h) return;
+  if (e.pointerType === 'mouse') { ghostHex = h; tryPlace(); return; }
+  if (ghostHex && ghostSet.has(key(h[0], h[1]))) rotatePiece(1);
+  else { ghostHex = h; rebuildGhost(); }
+}
+
+// iOS: Zoomen der ganzen Seite verhindern (sonst wird das HUD abgeschnitten)
+document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || e.target === dom) e.preventDefault(); }, { passive: false });
+let lastTouchEnd = 0;
+document.addEventListener('touchend', (e) => { const n = Date.now(); if (n - lastTouchEnd < 300 && e.target === dom) e.preventDefault(); lastTouchEnd = n; }, { passive: false });
 
 window.addEventListener('keydown', (e) => {
   if (!G) return;
   if (!$('reward').classList.contains('hidden')) { if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') closeReward(); return; }
   if (e.key === 'r' || e.key === 'R') rotatePiece(e.shiftKey ? -1 : 1);
+  else if (e.key === 'q' || e.key === 'Q') rig.tAz += Math.PI / 6;
+  else if (e.key === 'e' || e.key === 'E') rig.tAz -= Math.PI / 6;
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
   else if (e.key === 'Escape') ($('menu').classList.contains('hidden') ? openMenu() : G.over || closeMenu());
   else if (e.key === 'Enter' || e.key === ' ') tryPlace();
@@ -857,9 +1112,9 @@ let time = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   time += dt;
-  controls.update();
+  stepRig(dt);
   updateAnims(dt);
-  const tgt = controls.target;
+  const tgt = rig.target;
   sun.position.set(tgt.x + 10, 22, tgt.z + 8);
   sun.target.position.copy(tgt);
   if (ambient) ambient.update(dt, tgt);
@@ -871,8 +1126,8 @@ renderer.setAnimationLoop(() => {
   if (vis.ghost) {
     let ox = 0;
     if (shakeT > 0) { shakeT -= dt; ox = Math.sin(shakeT * 60) * 0.12; }
-    vis.ghost.position.set(ox, 0.35 + Math.sin(time * 4) * 0.06, 0);
-    ghostRainbowMats.forEach((m) => m.color.setHSL((time * 0.4) % 1, 0.8, 0.65));
+    vis.ghost.position.set(ox, 0.3 + Math.sin(time * 4) * 0.05, 0);
+    ghostRainbowMats.forEach((m) => m.color.setHSL((time * 0.4) % 1, 0.8, 0.7));
   }
   for (const g of vis.bps.values()) for (const o of g.children) if (o.isSprite) o.position.y = (o.userData.bob === 0 ? 1.6 : 0.75) + Math.sin(time * 2.5 + o.userData.bob) * 0.08;
   renderer.render(scene, camera);
@@ -886,7 +1141,7 @@ openMenu();
 // Kleine Debug-Schnittstelle (für Tests in der Browser-Konsole)
 window.hexwelt = {
   get state() { return G; },
-  camera, controls,
+  camera, rig, setRig,
   validate: (q, r, rot) => validate(G.queue[0], q, r, rot),
   reward() { const u = grantUnique(); updateHUD(); showRewardCard(u); },
   placeAt(q, r, rot = 0) { G.rot = rot; ghostHex = [q, r]; tryPlace(); },

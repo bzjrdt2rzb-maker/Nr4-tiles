@@ -40,6 +40,7 @@
   <button id="btnMenu" class="btn round" title="Menü (Esc)">☰</button>
   <button id="btnUndo" class="btn round" title="Rückgängig (Strg+Z)">↶</button>
   <button id="btnRotate" class="btn big" title="Drehen (R / Rechtsklick)">⟳ Drehen</button>
+  <button id="btnCancel" class="btn round hidden" title="Vorschau weg">✕</button>
   <button id="btnPlace" class="btn big ok hidden">✓ Setzen</button>
 </div>
 
@@ -68,12 +69,14 @@
     <details>
       <summary>So wird gespielt</summary>
       <ul class="rules">
-        <li>Der Stapel ist unendlich. Oben rechts siehst du das aktuelle Teil und die nächsten zwei.</li>
-        <li>Teile müssen an dein Land angrenzen. Jede Kante zu einem gleichen Feld gibt ⭐1.</li>
-        <li><b>Drehen:</b> Button, Taste R, Rechtsklick oder aufs Teil oben rechts tippen.</li>
-        <li><b>Handy:</b> Feld antippen = Vorschau, nochmal tippen oder „Setzen“ = platzieren. Wischen = Karte verschieben, zwei Finger = zoomen/drehen.</li>
-        <li>🌈 <b>Joker</b> passt überall und nimmt die beste Feldart an.</li>
-        <li>📐 <b>Baupläne</b> kommen ab und zu im Stapel. Setz den Rahmen ab und füll ihn komplett mit der angezeigten Feldart. Dann entsteht eine Speziallandschaft, z. B. Orcas im Wasser oder ein Schloss aus Häusern.</li>
+        <li><b>Ziel:</b> Gleiche Landschaften aneinanderlegen! Jede Kante, an der beide Seiten gleich sind, gibt ⭐1. Grüne Striche in der Vorschau = passt, rote = passt nicht.</li>
+        <li><b>Halbe Felder:</b> Manche Felder sind geteilt (z. B. halb Wald, halb Dorf). Jede Seite zählt für sich – so baust du Übergänge.</li>
+        <li><b>Perfekt:</b> Passen alle Kanten eines Teils, gibt es ✨+2 extra.</li>
+        <li><b>Große Gruppen</b> wachsen zusammen: Felder, die rundum von ihrer Art umgeben sind, werden zu ⛰️ Gebirge, 🌲 Urwald, 🏘️ Stadt, 🌊 Meer … (+3).</li>
+        <li><b>Handy:</b> Feld antippen = Vorschau. Vorschau mit zwei Fingern drehen (oder antippen) = Teil drehen, ziehen = verschieben, ✓ = setzen, ✕ = abbrechen. Ohne Vorschau: wischen = Karte verschieben, zwei Finger = zoomen und Karte drehen.</li>
+        <li><b>PC:</b> Vorschau folgt der Maus, Klick = setzen. Rechtsklick oder R = drehen, rechts ziehen oder Q/E = Kamera drehen, Mausrad = Zoom.</li>
+        <li>🌈 <b>Joker</b> passt sich an jede Nachbarseite an.</li>
+        <li>📐 <b>Baupläne</b> kommen ab und zu im Stapel. Setz den Rahmen ab und füll ihn mit der angezeigten Feldart (nur ganze Felder). Dann entsteht eine Speziallandschaft – über 20 verschiedene!</li>
       </ul>
     </details>
     <h3>Speziallandschaften in diesem Land</h3>

@@ -1,6 +1,7 @@
 // Low-Poly-Geometrie-Baukasten: viele kleine Teile werden zu EINEM Mesh mit Vertexfarben verschmolzen.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { edgeAngle } from './hex.js';
 
 function prep(g) {
   const ng = g.index ? g.toNonIndexed() : g;
@@ -123,4 +124,52 @@ export function house(b, x, y, z, w, d, h, ry, body, roof = '#f5f9ff', win = '#f
 export function mountain(b, x, y, z, w, h, ry, rockC = '#8e9bb0', capC = '#f6faff') {
   b.add('cone5', rockC, x, y, z, w, h, w, ry);
   if (capC) b.add('cone5', capC, x, y + h * 0.56, z, w * 0.46, h * 0.46, w * 0.46, ry);
+}
+
+// ---------- Feld-Grundkörper aus 6 Keilen (für halbe Felder) ----------
+// info(type) -> { h, top, side }
+export function wedgeCorners(i, R = 1) {
+  const a = edgeAngle(i);
+  return [[Math.cos(a - Math.PI / 6) * R, Math.sin(a - Math.PI / 6) * R], [Math.cos(a + Math.PI / 6) * R, Math.sin(a + Math.PI / 6) * R]];
+}
+
+export function hexBaseGeometry(sides, info, R = 1) {
+  const pos = [], col = [];
+  const c1 = new THREE.Color(), c2 = new THREE.Color();
+  const tri = (a, b, c, col3) => { for (const p of [a, b, c]) { pos.push(p[0], p[1], p[2]); col.push(col3.r, col3.g, col3.b); } };
+  const hs = sides.map((sd) => info(sd).h);
+  for (let i = 0; i < 6; i++) {
+    const t = info(sides[i]);
+    c1.set(t.top); c2.set(t.side);
+    const [[x1, z1], [x2, z2]] = wedgeCorners(i, R);
+    const h = t.h;
+    tri([0, h, 0], [x2, h, z2], [x1, h, z1], c1);
+    tri([x1, h, z1], [x2, h, z2], [x2, 0, z2], c2);
+    tri([x1, h, z1], [x2, 0, z2], [x1, 0, z1], c2);
+    // Innenwände nur bei Höhenunterschied (sonst sieht man feine Nähte)
+    if (hs[(i + 1) % 6] < h) {
+      tri([0, h, 0], [x1, h, z1], [x1, 0, z1], c2);
+      tri([0, h, 0], [x1, 0, z1], [0, 0, 0], c2);
+    }
+    if (hs[(i + 5) % 6] < h) {
+      tri([0, h, 0], [x2, 0, z2], [x2, h, z2], c2);
+      tri([0, h, 0], [0, 0, 0], [x2, 0, z2], c2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+// Zufallspunkt in den Keilen idxs (Feld-lokal), etwas nach innen gezogen
+export function wedgeSampler(rng, idxs, shrink = 0.86) {
+  return () => {
+    const i = idxs[Math.floor(rng() * idxs.length)];
+    const [[x1, z1], [x2, z2]] = wedgeCorners(i, shrink);
+    let u = rng(), v = rng();
+    if (u + v > 1) { u = 1 - u; v = 1 - v; }
+    return [x1 * u + x2 * v, z1 * u + z2 * v];
+  };
 }

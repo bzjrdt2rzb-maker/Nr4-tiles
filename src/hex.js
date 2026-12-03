@@ -49,3 +49,24 @@ export function hexCorners2D(cx, cy, s) {
   }
   return pts;
 }
+
+// Winkel (Welt x/z) von der Feldmitte zur Kante i
+export function edgeAngle(i) {
+  const [dq, dr] = DIRS[i];
+  return Math.atan2(1.5 * dr, SQRT3 * (dq + dr / 2));
+}
+
+// Index der Richtung (dq, dr) in DIRS
+export function dirIndex(dq, dr) {
+  return DIRS.findIndex(([a, b]) => a === dq && b === dr);
+}
+
+// Seiten eines Feldes mitdrehen, wenn das Teil um rot * 60° gedreht wird
+export function rotateSides(sides, rot) {
+  const out = new Array(6);
+  for (let i = 0; i < 6; i++) {
+    const [a, b] = rotate(DIRS[i][0], DIRS[i][1], rot);
+    out[dirIndex(a, b)] = sides[i];
+  }
+  return out;
+}
