@@ -239,12 +239,12 @@ export function createTerrain(env) {
       return v;
     }
 
-    const pos = [], colArr = [], srf = [], detArr = [];
+    const pos = [], colArr = [], srf = [], detArr = [], wetArr = [];
     const wPos = [], wDep = [];          // Wasserfläche (nur mit realWater)
     const grass = [];                    // Dreiecke für Gras: 9 Koordinaten, Dichte, Farbe
     const topIds = [];                   // je Dreieck der Oberfläche: erster Eckpunkt im Puffer, drei Gitterpunkte, Gebirge?
     const tmp = new THREE.Color(), vc = new THREE.Color();
-    const waterC = col(env.info(waterType).top), shoreC = col(env.shore), waterRough = env.info(waterType).rough ?? 0.12;
+    const shoreC = col(env.shore);
     const bedC = col(env.shore).clone().lerp(col('#4f5a3e'), 0.55);
     const grassOK = !env.flatSpecial(cell);
     // Ufer: Farbe pro Eckpunkt nach Wasseranteil -> weiche, runde Uferlinie statt Treppen
@@ -265,8 +265,9 @@ export function createTerrain(env) {
           // Seegrund: Sand am Ufer, darunter dunkler Schlamm (das Wasser darüber färbt ihn)
           if (p.s > 0.5) vc.lerp(bedC, smooth(0.55, 1, p.s));
           if (p.h < waterLevel) under = true;
-        } else if (p.s > 0.5) { vc.lerp(waterC, smooth(0.5, 0.78, p.s)); rr = rough + (waterRough - rough) * smooth(0.5, 0.78, p.s); }
-        colArr.push(vc.r, vc.g, vc.b); srf.push(rr, 0, 0);
+        }
+        // Niedrig/Mittel: Wasserfarbe mischt der Shader pro Pixel nach aWet dazu (runde Uferlinie)
+        colArr.push(vc.r, vc.g, vc.b); srf.push(rr, 0, 0); wetArr.push(realWater ? 0 : p.s);
         const k = 1 - sh;
         detArr.push(det[0] * k, det[1] * k, det[2] * k + sh * 0.9, det[3] * k);
       }
@@ -342,7 +343,7 @@ export function createTerrain(env) {
           const tris = outward ? [[0, 1, 2], [0, 2, 3]] : [[0, 2, 1], [0, 3, 2]];
           for (const t of tris) for (const j of t) {
             const p = quad[j];
-            pos.push(p[0], p[1], p[2]); colArr.push(p[3].r, p[3].g, p[3].b); srf.push(info.rough ?? 0.85, 0, 0); detArr.push(0, 0, 0, 0);
+            pos.push(p[0], p[1], p[2]); colArr.push(p[3].r, p[3].g, p[3].b); srf.push(info.rough ?? 0.85, 0, 0); detArr.push(0, 0, 0, 0); wetArr.push(0);
           }
           // Wasser am offenen Rand: senkrechte Wand von der Wasserfläche bis zum Grund
           if (realWater && (p1.h < waterLevel || p2.h < waterLevel)) {
@@ -357,6 +358,7 @@ export function createTerrain(env) {
     g.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
     g.setAttribute('aSurf', new THREE.Float32BufferAttribute(srf, 3));
     g.setAttribute('aDet', new THREE.Float32BufferAttribute(detArr, 4));
+    g.setAttribute('aWet', new THREE.Float32BufferAttribute(wetArr, 1));
     g.computeVertexNormals();
     if (realWater) smoothNormals(g, verts, topIds, home, o);
     if (wPos.length) {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { key, parseKey, hexToWorld, worldToHex, rotate, neighbors, DIRS, edgeAngle, rotateSides } from './hex.js';
 import { Builder, mulberry32, hexBaseGeometry, wedgeSampler, surfaceMaterial, setSurfaceHints, chamferBoxGeometry, setGeoDetail, setMaterialDetail } from './geo.js';
-import { noiseTexture, detailUniforms, waterMaterial, grassMaterial } from './detail.js';
+import { noiseTexture, detailUniforms, waterMaterials, grassMaterial } from './detail.js';
 import { grassGeometry } from './grass.js';
 import { THEMES, getTheme, pickRandomTheme } from './themes/index.js';
 import { drawPiece } from './ui.js';
@@ -39,7 +39,7 @@ const decoMat = surfaceMaterial({ envMapIntensity: 0.9 }, emiUniform, 'deco');
 const baseMat = surfaceMaterial({ side: THREE.DoubleSide, envMapIntensity: 0.9 }, emiUniform, 'terrain');
 detailUniforms.uNoise.value = noiseTexture(renderer);
 const grassMat = grassMaterial();
-let waterMat = null;
+let waterMats = null;
 const world = new THREE.Group();
 scene.add(world);
 
@@ -180,8 +180,11 @@ function applyTheme(theme) {
     detOf,
   });
   terrain.setDetail({ n: gfx.tier.n, water: gfx.tier.water });
-  waterMat?.dispose();
-  waterMat = waterMaterial(theme.terrains[waterT()]?.color || '#3d79b0');
+  waterMats?.dispose();
+  waterMats = waterMaterials(theme.terrains[waterT()]?.color || '#3d79b0');
+  detailUniforms.uWaterLevel.value = heightOf(waterT());
+  detailUniforms.uWaterCol.value.set(typeInfo(waterT()).top);
+  gfx.setReflection(heightOf(waterT()), detailUniforms);
   gfx.applySky(theme.sky);
   mountTerrainIcons(theme);
   for (const g of baseGeoCache.values()) g.dispose();
@@ -518,11 +521,14 @@ function makeCellVisual(cell) {
   // Hoch/Ultra: Wasserfläche über dem Seegrund und Grasbüschel
   const wg = base.geometry.userData.water;
   if (wg) {
-    const w = new THREE.Mesh(wg, waterMat);
-    w.receiveShadow = true;
-    w.userData.ownGeo = true;
-    w.userData.noAO = true;
-    g.add(w);
+    // zwei Durchgänge (detail.js): erst Durchlicht, dann Oberfläche; Ebene 1 = nicht im Spiegelbild
+    const wa = new THREE.Mesh(wg, waterMats.absorb);
+    const ws = new THREE.Mesh(wg, waterMats.surface);
+    wa.renderOrder = -2; ws.renderOrder = -1;
+    ws.receiveShadow = true;
+    ws.userData.ownGeo = true;
+    ws.onBeforeRender = gfx.markWater;
+    for (const w of [wa, ws]) { w.userData.noAO = true; w.layers.set(1); g.add(w); }
   }
   const gt = base.geometry.userData.grass;
   if (gt && grassNow > 0) {
@@ -532,6 +538,7 @@ function makeCellVisual(cell) {
       gm.receiveShadow = true;
       gm.userData.ownGeo = true;
       gm.userData.noAO = true;   // dünne Halme: sonst schwarze Sprenkel in der Umgebungsverdeckung
+      gm.layers.set(1);          // nicht im Spiegelbild (spart Zeit)
       g.add(gm);
     }
   }

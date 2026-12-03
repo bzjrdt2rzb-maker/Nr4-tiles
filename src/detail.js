@@ -65,7 +65,12 @@ export function noiseTexture(renderer) {
 }
 
 // Gemeinsame Uniforms: Zeit (Wind, Wellen) und die Rausch-Textur
-export const detailUniforms = { uTime: { value: 0 }, uNoise: { value: null } };
+export const detailUniforms = {
+  uTime: { value: 0 }, uNoise: { value: null },
+  // Wasser: Höhe der Wasserfläche, Farbe (Niedrig/Mittel), Spiegelbild (Hoch/Ultra, siehe render.js)
+  uWaterLevel: { value: 0.1 }, uWaterCol: { value: new THREE.Color('#3d79b0') },
+  uRefl: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflOn: { value: 0 },
+};
 
 // Bump-Mapping ohne Texturkoordinaten (Mikkelsen 2010): Höhe h in Welteinheiten, Normale im Kameraraum
 const PERTURB = `
@@ -99,19 +104,27 @@ ${PERTURB}
 // ---------- Gelände ----------
 // aDet = Anteile (Gras, Fels, Sand, Schnee); der Rest ist Erde (Wege, Dorfplätze, Waldboden)
 export function patchTerrain(sh) {
+  Object.assign(sh.uniforms, { uTime: detailUniforms.uTime, uWaterLevel: detailUniforms.uWaterLevel, uWaterCol: detailUniforms.uWaterCol });
   sh.vertexShader = sh.vertexShader
     .replace('#include <common>', `#include <common>${VERT_PARS}
+attribute float aWet;
+varying float vWet;
 #ifdef DETAIL
 attribute vec4 aDet;
 varying vec4 vDet;
 #endif`)
     .replace('#include <project_vertex>', `#include <project_vertex>${VERT_MAIN}
+  vWet = aWet;
 #ifdef DETAIL
   vDet = aDet;
 #endif`);
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <common>', `#include <common>${FRAG_PARS}
+uniform vec3 uWaterCol;
+varying float vWet;
 #ifdef DETAIL
+uniform float uTime;
+uniform float uWaterLevel;
 varying vec4 vDet;
 #endif`)
     .replace('#include <color_fragment>', `#include <color_fragment>
@@ -147,11 +160,31 @@ varying vec4 vDet;
   vec3 cD = dtBase * (0.8 + 0.34 * dtA.r) * (0.9 + 0.2 * dtC.b);
   cD *= mix(0.8, 1.0, smoothstep(0.06, 0.24, dtC.g));
   diffuseColor.rgb = cG * dtG + cR * dtR + cS * dtSa + cW * dtW + cD * dtD;
+  // Ufer: nasser, dunkler Sand knapp über dem Wasser; Seegrund feucht und mit wanderndem Lichtnetz (Kaustik)
+  float dtUnder = smoothstep(uWaterLevel + 0.001, uWaterLevel - 0.004, vWPos.y);
+  float dtWet = smoothstep(uWaterLevel + 0.032, uWaterLevel + 0.003, vWPos.y) * (1.0 - dtUnder);
+  diffuseColor.rgb *= mix(1.0, 0.6, dtWet) * mix(1.0, 0.8, dtUnder);
+  if (dtUnder > 0.0) {
+    vec2 cp = vWPos.xz * 0.95;
+    float ca1 = 1.0 - abs(texture2D(uNoise, cp + vec2(uTime * 0.026, uTime * 0.017)).r * 2.0 - 1.0);
+    float ca2 = 1.0 - abs(texture2D(uNoise, cp * 1.37 + vec2(0.41 - uTime * 0.021, 0.13 + uTime * 0.029)).r * 2.0 - 1.0);
+    float caus = pow(ca1, 9.0) * 0.55 + pow(ca2, 9.0) * 0.55 + pow(ca1 * ca2, 5.0) * 1.1;
+    float cDep = uWaterLevel - vWPos.y;
+    caus *= dtUnder * smoothstep(0.0, 0.012, cDep) * (1.0 - smoothstep(0.05, 0.16, cDep) * 0.6) * max(vWNrm.y, 0.0);
+    diffuseColor.rgb *= 1.0 + caus * 1.1;
+  }
+#else
+  // Niedrig/Mittel: Uferlinie pro Pixel (statt Treppen aus Dreiecken)
+  float wtK = smoothstep(0.54, 0.6, vWet);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uWaterCol, wtK);
 #endif`)
     // (ersetzt die Zeile, die surfaceMaterial in geo.js einfügt)
     .replace('roughnessFactor = vSurf.x;', `roughnessFactor = vSurf.x;
 #ifdef DETAIL
   roughnessFactor = clamp(vSurf.x + (dtB.r - 0.5) * 0.12 - dtW * 0.15 * step(0.9, dtC.b), 0.04, 1.0);
+  roughnessFactor = mix(roughnessFactor, 0.32, dtWet);
+#else
+  roughnessFactor = mix(roughnessFactor, 0.14, wtK);
 #endif`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 #ifdef DETAIL
@@ -162,6 +195,9 @@ varying vec4 vDet;
     float dtH = hG * 0.014 * dtG + hR * 0.045 * dtR + dtC.b * 0.004 * dtSa + (dtB.r * 0.7 + dtA.r * 0.3) * 0.02 * dtW + hD * 0.016 * dtD;
     normal = dtPerturb(-vViewPosition, normal, dtH);
   }
+#else
+  // Wasser liegt am Ufer leicht schräg: wie eine ebene Fläche beleuchten (sonst Sonnenblitze auf einzelnen Dreiecken)
+  normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), wtK));
 #endif`);
 }
 
@@ -195,54 +231,164 @@ export function patchDeco(sh) {
 
 // ---------- Wasser ----------
 // Eigene Fläche über dem Seegrund: Farbe nach Tiefe, Wellen (bewegte Normalen), Spiegelung, Schaum am Ufer
-export function waterMaterial(color) {
-  const deep = new THREE.Color(color).multiplyScalar(0.42);
-  const shallow = new THREE.Color(color).lerp(new THREE.Color('#5fae9f'), 0.5);
-  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.1, metalness: 0, transparent: true, envMapIntensity: 1.1 });
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, detailUniforms, { uDeep: { value: deep }, uShallow: { value: shallow } });
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>
-attribute float aDepth;
-varying float vDepth;
-varying vec3 vWPos;`)
-      .replace('#include <project_vertex>', `#include <project_vertex>
-  vDepth = aDepth;
-  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
+// ---------- Wasser (Hoch/Ultra) ----------
+// Zwei Durchgänge über dieselbe Fläche:
+//  1. Durchlicht: der Seegrund dahinter wird je Farbkanal gedämpft (Rot verschwindet zuerst, tief wird es blaugrün)
+//  2. Oberfläche: Streulicht im Wasser, Spiegelung (echtes Spiegelbild der Landschaft), Sonnenglitzern, Schaum
+// Beide rechnen Wellen und Schaum gleich, damit Schaum den Grund verdeckt.
+const WATER_COMMON = `
 uniform sampler2D uNoise;
 uniform float uTime;
-uniform vec3 uDeep;
-uniform vec3 uShallow;
 varying float vDepth;
 varying vec3 vWPos;
+// Schaum: Kontaktlinie am Ufer und Wellenlinien, die zum Ufer laufen
+float waterFoam(vec2 P, float dep, float side) {
+  float t = uTime;
+  float m1 = texture2D(uNoise, P * 1.7 + vec2(t * 0.031, t * 0.017)).r;
+  float m2 = texture2D(uNoise, P * 4.3 - vec2(t * 0.045, -t * 0.038)).g;
+  float edge = 1.0 - smoothstep(0.0, 0.0045 + 0.004 * m1, dep);
+  float ph = dep * 420.0 + t * 1.6 + m1 * 5.0;
+  float lines = smoothstep(0.72, 0.98, sin(ph) * 0.5 + 0.5) * smoothstep(0.034, 0.008, dep) * smoothstep(0.35, 0.7, m1 + m2 * 0.5);
+  float f = max(edge * smoothstep(0.15, 0.55, m2 + 0.3), lines * 0.75);
+  return clamp(f, 0.0, 1.0) * (1.0 - side);
+}
+// Weglänge im Wasser (hin zum Grund und zurück) -> Dämpfung je Farbkanal
+vec3 waterTrans(float dep, float side, vec3 V) {
+  float cosV = clamp(abs(V.y), 0.05, 1.0);
+  float cosT = sqrt(1.0 - (1.0 - cosV * cosV) / 1.77);
+  float d = mix(dep, 0.16, side);
+  float path = d / cosT + d;
+  return exp(-vec3(30.0, 15.0, 10.0) * path);
+}`;
+const WATER_VERT = `
+attribute float aDepth;
+varying float vDepth;
+varying vec3 vWPos;`;
+
+export function waterMaterials(color) {
+  // Streulicht: Farbe des Landes (z. B. Seenblau), etwas ins Grüne gezogen
+  const scatter = new THREE.Color(color).lerp(new THREE.Color('#2a5560'), 0.55).multiplyScalar(0.3);
+  // 1. Durchlicht (multipliziert das Bild dahinter, Alphakanal bleibt)
+  const absorb = new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
+    vertexShader: `${WATER_VERT}
+#include <common>
+#include <fog_pars_vertex>
+void main() {
+  vDepth = aDepth;
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWPos = wp.xyz;
+  vec4 mvPosition = viewMatrix * wp;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`,
+    fragmentShader: `#include <common>
+#include <fog_pars_fragment>
+${WATER_COMMON}
+void main() {
+  float side = step(5.0, vDepth);
+  vec3 V = normalize(cameraPosition - vWPos);
+  vec3 T = waterTrans(vDepth, side, V);
+  float cosV = clamp(abs(V.y), 0.0, 1.0);
+  float F = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
+  float foam = waterFoam(vWPos.xz, vDepth, side);
+  vec3 M = T * (1.0 - F) * (1.0 - foam * 0.9);
+  #ifdef USE_FOG
+    #ifdef FOG_EXP2
+      float fogFactor = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+    #else
+      float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+    #endif
+    M = mix(M, vec3(1.0), fogFactor);
+  #endif
+  gl_FragColor = vec4(M, 1.0);
+}`,
+    fog: true, transparent: true, depthWrite: false,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+    blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor,
+    blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+  });
+  absorb.uniforms.uNoise = detailUniforms.uNoise;
+  absorb.uniforms.uTime = detailUniforms.uTime;
+
+  // 2. Oberfläche: wird auf das gedämpfte Bild addiert
+  const surface = new THREE.MeshStandardMaterial({
+    color: '#ffffff', roughness: 0.05, metalness: 0, envMapIntensity: 1,
+    transparent: true, depthWrite: true,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+    blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
+  });
+  surface.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, {
+      uNoise: detailUniforms.uNoise, uTime: detailUniforms.uTime, uScatter: { value: scatter },
+      uRefl: detailUniforms.uRefl, uReflMat: detailUniforms.uReflMat, uReflOn: detailUniforms.uReflOn,
+    });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>${WATER_VERT}
+uniform mat4 uReflMat;
+varying vec4 vRefl;`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+  vDepth = aDepth;
+  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+  vRefl = uReflMat * vec4(vWPos, 1.0);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+${WATER_COMMON}
+uniform vec3 uScatter;
+uniform sampler2D uRefl;
+uniform float uReflOn;
+varying vec4 vRefl;
 ${PERTURB}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   vec2 wP = vWPos.xz;
   float wT = uTime;
-  float wave1 = texture2D(uNoise, wP * 0.5 + vec2(wT * 0.021, wT * 0.013)).r;
-  float wave2 = texture2D(uNoise, wP * 1.25 + vec2(-wT * 0.018, wT * 0.027)).r;
-  float wave3 = texture2D(uNoise, wP * 2.6 + vec2(wT * 0.045, -wT * 0.034)).r;
-  float wDep = vDepth;
-  float wSide = step(5.0, wDep);
-  float wK = smoothstep(0.0, 0.11, wDep);
-  vec3 wCol = mix(uShallow, uDeep, wK);
-  float wFoamN = texture2D(uNoise, wP * 2.6 + vec2(wT * 0.05, wT * 0.03)).g;
-  float wFoam = (1.0 - wSide) * (1.0 - smoothstep(0.0, 0.026, wDep)) * smoothstep(0.3, 0.75, wFoamN + 0.35 * (1.0 - smoothstep(0.0, 0.012, wDep)) + 0.1 * sin(wT * 1.4 + wP.x * 9.0));
-  diffuseColor.rgb = mix(wCol, vec3(0.93, 0.96, 0.97), wFoam * 0.85);
-  diffuseColor.a = max(mix(0.42, 0.9, wK), wFoam);`)
+  float wSide = step(5.0, vDepth);
+  // Wellen: große Dünung, Wind-Kräusel (gestreckt), feine Riffel – die feinen blenden mit der Entfernung aus
+  float wFar = smoothstep(6.0, 26.0, length(vViewPosition));
+  vec2 wWind = vec2(0.86, 0.5);
+  float wave1 = texture2D(uNoise, wP * 0.42 + wWind * wT * 0.02).r;
+  float wave2 = texture2D(uNoise, vec2(dot(wP, wWind) * 1.1, dot(wP, vec2(-wWind.y, wWind.x)) * 2.4) + vec2(wT * 0.05, 0.0)).r;
+  float wave3 = texture2D(uNoise, wP * 2.9 + vec2(-wT * 0.041, wT * 0.033)).r;
+  float wave4 = texture2D(uNoise, wP * 6.1 + vec2(wT * 0.07, wT * 0.052)).b;
+  vec3 wV = normalize(cameraPosition - vWPos);
+  vec3 wTr = waterTrans(vDepth, wSide, wV);
+  float wFoam = waterFoam(wP, vDepth, wSide);
+  // Streulicht wächst mit der Tiefe (flach: klar, tief: blaugrün)
+  vec3 wBody = uScatter * (vec3(1.0) - wTr);
+  diffuseColor.rgb = mix(wBody, vec3(0.86, 0.9, 0.92), wFoam);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = mix(0.1, 0.7, wFoam);`)
+  roughnessFactor = mix(0.045 + 0.04 * wFar, 0.75, wFoam);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  normal = dtPerturb(-vViewPosition, normal, (wave1 * 0.012 + wave2 * 0.005 + wave3 * 0.0018) * (1.0 - wSide));`)
+  {
+    float wH = wave1 * 0.011 + wave2 * 0.0045 + wave3 * 0.0022 * (1.0 - wFar) + wave4 * 0.0008 * (1.0 - wFar);
+    // am Ufer glatter (flaches Wasser), Schaum kaum Wellen
+    wH *= (0.35 + 0.65 * smoothstep(0.0, 0.04, vDepth)) * (1.0 - wSide) * (1.0 - wFoam * 0.7);
+    normal = dtPerturb(-vViewPosition, normal, wH);
+  }`)
+      // Spiegelbild statt Umgebungskarte: Bäume, Berge und Häuser erscheinen im Wasser, von den Wellen verzerrt
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+  {
+    vec3 wN = inverseTransformDirection(normal, viewMatrix);
+    vec2 wUv = vRefl.xy / vRefl.w + wN.xz * 0.045;
+    vec3 wRefl = texture2D(uRefl, wUv).rgb;
+    radiance = mix(radiance, wRefl, uReflOn * (1.0 - wSide) * (1.0 - wFoam));
+  }`)
+      // Nebel: das Bild dahinter ist schon vernebelt -> Oberfläche nur ausblenden
+      .replace('#include <fog_fragment>', `#ifdef USE_FOG
+    #ifdef FOG_EXP2
+      float fogFactor = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+    #else
+      float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+    #endif
+    gl_FragColor.rgb *= 1.0 - fogFactor;
+  #endif`)
+      // Alpha: nur Sonnenglitzern über 1 -> Bloom (der Grund darunter hat schon Alpha 1)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-  float wFr = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 5.0);
-  float wSpec = clamp(max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)) - 1.0, 0.0, 1.0);
-  gl_FragColor.a = clamp(diffuseColor.a + wFr * 0.65 + wSpec, 0.0, 1.0);`);
+  gl_FragColor.a = clamp(max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)) - 1.6, 0.0, 1.5) * 0.6;`);
   };
-  m.customProgramCacheKey = () => 'water';
-  return m;
+  surface.customProgramCacheKey = () => 'water-surface';
+  return { absorb, surface, dispose() { absorb.dispose(); surface.dispose(); } };
 }
 
 // ---------- Gras ----------

@@ -11,8 +11,8 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 export const TIERS = {
   low: { pr: 1, shadow: 1024, soft: false, post: false, ao: false, fx: 0.45, snow: 0.35, clouds: 1, detail: 0, n: 8, water: false, grass: 0 },
   medium: { pr: 1.5, shadow: 1024, soft: true, post: false, ao: false, fx: 0.75, snow: 0.7, clouds: 2, detail: 0, n: 8, water: false, grass: 0 },
-  high: { pr: 2, shadow: 2048, soft: true, post: true, ao: 0.5, fx: 1, snow: 1, clouds: 3, detail: 1, n: 12, water: true, grass: 240 },
-  ultra: { pr: 2, shadow: 4096, soft: true, post: true, ao: 1, fx: 1.3, snow: 1.3, clouds: 3, detail: 1, n: 16, water: true, grass: 480 },
+  high: { pr: 2, shadow: 2048, soft: true, post: true, ao: 0.5, fx: 1, snow: 1, clouds: 3, detail: 1, n: 12, water: true, grass: 240, refl: 0.35 },
+  ultra: { pr: 2, shadow: 4096, soft: true, post: true, ao: 1, fx: 1.3, snow: 1.3, clouds: 3, detail: 1, n: 16, water: true, grass: 480, refl: 0.5 },
 };
 export const TIER_ORDER = ['low', 'medium', 'high', 'ultra'];
 const IS_TOUCH = window.matchMedia?.('(pointer: coarse)').matches ?? false;
@@ -176,6 +176,62 @@ export function createGfx(container) {
   let tier = TIERS.medium, tierName = 'medium';
   let composer = null, bloom = null;
   let pixelRatio = 1;
+  // ---------- Spiegelbild für das Wasser (Hoch/Ultra) ----------
+  // Die Szene wird an der Wasserfläche gespiegelt in eine kleinere Textur gerendert (ohne Wasser und Gras,
+  // alles unter der Wasserfläche weggeschnitten). Das Wasser liest sie mit Wellen-Verzerrung (detail.js).
+  // Wasser und Gras liegen auf Ebene 1: die Hauptkamera sieht sie, die Spiegelkamera nicht.
+  camera.layers.enable(1);
+  const reflRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: true });
+  const reflCam = new THREE.PerspectiveCamera();
+  const reflClip = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)];
+  const RN = new THREE.Vector3(0, 1, 0), rP = new THREE.Vector3(), cP = new THREE.Vector3(), rV = new THREE.Vector3();
+  const rL = new THREE.Vector3(), rT = new THREE.Vector3(), rRot = new THREE.Matrix4();
+  let reflLevel = null, reflU = null, waterFrame = -9, frameNo = 0;
+  function setReflection(level, uniforms) {
+    reflLevel = level; reflU = uniforms;
+    if (reflU) reflU.uRefl.value = reflRT.texture;
+  }
+  // vom Wasser aufgerufen, wenn es tatsächlich gezeichnet wurde (sonst sparen wir uns das Spiegelbild)
+  const markWater = () => { waterFrame = frameNo; };
+  function renderReflection() {
+    camera.updateMatrixWorld();
+    rP.set(0, reflLevel, 0);
+    cP.setFromMatrixPosition(camera.matrixWorld);
+    rV.subVectors(rP, cP);
+    if (rV.dot(RN) > 0) return false;           // Kamera unter Wasser
+    rV.reflect(RN).negate().add(rP);
+    rRot.extractRotation(camera.matrixWorld);
+    rL.set(0, 0, -1).applyMatrix4(rRot).add(cP);
+    rT.subVectors(rP, rL).reflect(RN).negate().add(rP);
+    reflCam.position.copy(rV);
+    reflCam.up.set(0, 1, 0).applyMatrix4(rRot).reflect(RN);
+    reflCam.lookAt(rT);
+    reflCam.far = camera.far;
+    reflCam.updateMatrixWorld();
+    reflCam.projectionMatrix.copy(camera.projectionMatrix);
+    reflCam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+    reflU.uReflMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
+      .multiply(reflCam.projectionMatrix).multiply(reflCam.matrixWorldInverse);
+    reflClip[0].constant = -(reflLevel - 0.004);
+    const clip = renderer.clippingPlanes, auto = renderer.shadowMap.autoUpdate;
+    renderer.clippingPlanes = reflClip;
+    renderer.shadowMap.autoUpdate = false;        // Schatten aus dem letzten Bild genügen
+    skyMesh.position.copy(reflCam.position);
+    const rt = renderer.getRenderTarget();
+    renderer.setRenderTarget(reflRT);
+    renderer.render(scene, reflCam);
+    renderer.setRenderTarget(rt);
+    renderer.clippingPlanes = clip;
+    renderer.shadowMap.autoUpdate = auto;
+    skyMesh.position.copy(camera.position);
+    return true;
+  }
+  const sizeRefl = () => {
+    const sc = tier.refl || 0;
+    const w = Math.max(1, Math.round(window.innerWidth * pixelRatio * sc)), h = Math.max(1, Math.round(window.innerHeight * pixelRatio * sc));
+    if (sc > 0) reflRT.setSize(w, h); else reflRT.setSize(1, 1);
+  };
+
   const sizeAll = () => {
     const w = window.innerWidth, h = window.innerHeight;
     camera.aspect = w / h;
@@ -183,6 +239,7 @@ export function createGfx(container) {
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(w, h);
     if (composer) { composer.setPixelRatio(pixelRatio); composer.setSize(w, h); }
+    sizeRefl();
   };
   function setTier(name) {
     tierName = name;
@@ -291,12 +348,17 @@ export function createGfx(container) {
       c.material.map.offset.set(target.x / CLOUD_W * c.material.map.repeat.x + performance.now() * c.userData.sp * 0.001, -target.z / CLOUD_W * c.material.map.repeat.y);
     }
     if (flash.intensity > 0.01) flash.intensity *= Math.exp(-dt * 5); else flash.intensity = 0;
+    frameNo++;
+    if (reflU) {
+      const on = tier.refl > 0 && reflLevel != null && frameNo - waterFrame <= 2 && renderReflection();
+      reflU.uReflOn.value = on ? 1 : 0;
+    }
     if (composer) composer.render(dt); else renderer.render(scene, camera);
   }
   function flashAt(x, y, z, power = 30) { flash.position.set(x, y, z); flash.intensity = power; }
 
   return {
-    renderer, scene, camera, sun, applySky, setTier, frame, flashAt,
+    renderer, scene, camera, sun, applySky, setTier, frame, flashAt, setReflection, markWater,
     get tierName() { return tierName; }, get tier() { return tier; },
     get pixelRatio() { return pixelRatio; }, get composer() { return composer; },
   };

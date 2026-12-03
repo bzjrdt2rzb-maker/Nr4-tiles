@@ -40,9 +40,9 @@ Alle Tasten lassen sich in den Optionen neu belegen.
 In Menüs: Pfeiltasten oder Steuerkreuz bewegen den Fokus, Enter oder A bestätigt, Esc oder B geht zurück, LB/RB wechseln die Reiter.
 
 ## Optionen
-- **Grafik:** Automatisch, Niedrig, Mittel, Hoch, Ultra. Niedrig und Mittel bleiben schlicht (Low-Poly, schnell auf Handys). Hoch und Ultra sind auf Realismus ausgelegt:
+- **Grafik:** Automatisch, Niedrig, Mittel, Hoch, Ultra. Niedrig und Mittel bleiben schlicht (Low-Poly, schnell auf Handys), mit runder Uferlinie. Hoch und Ultra sind auf Realismus ausgelegt:
   - Gelände mit feinerem Netz (12 bzw. 16 Unterteilungen), weicher Schattierung und prozeduralen Oberflächen: Gras mit trockenen und satten Stellen, Fels mit Graten und Flechten (dreiachsig projiziert), Sand und Kies am Ufer, Erde und Kiesel im Dorf, Schnee.
-  - Echtes Wasser: eigene Wasserfläche über einem Seegrund, Farbe nach Tiefe, bewegte Wellen, Spiegelung des Himmels, Sonnenglitzern und Schaum am Ufer.
+  - Echtes Wasser: eigene Wasserfläche über einem Seegrund. Echtes Spiegelbild der Landschaft (Berge, Bäume, Häuser), von den Wellen verzerrt. Licht wird je nach Tiefe und Blickwinkel geschluckt (flach klar, tief dunkelblau), Lichtnetz (Kaustik) am Grund, nasser Sand an der Wasserlinie, Sonnenglitzern und Schaumlinien, die ans Ufer laufen.
   - Grashalme, die sich im Wind wiegen (Ultra: doppelt so dicht), Nadelbäume mit Zweig-Etagen, Laubkronen mit Beulen, runde Stämme, unregelmäßige Felsen, Holzverschalung an Hauswänden.
   - Kräftigeres Sonnenlicht, Umgebungsverdeckung (Hoch: halbe, Ultra: volle Auflösung), Leuchten nur auf leuchtenden Flächen (Fenster, Feuer), Himmel mit Horizont in Blickrichtung.
   „Automatisch“ senkt die Stufe, wenn das Spiel ruckelt. Optional FPS-Anzeige.
@@ -51,7 +51,7 @@ In Menüs: Pfeiltasten oder Steuerkreuz bewegen den Fokus, Enter oder A bestäti
 - **Sprache:** Deutsch oder Englisch.
 
 ## Technik
-- `src/render.js` – Renderer, Licht, Himmel als Umgebungslicht, Wolkenmeer, Qualitätsstufen und Nachbearbeitung.
+- `src/render.js` – Renderer, Licht, Himmel als Umgebungslicht, Wolkenmeer, Qualitätsstufen, Nachbearbeitung und das Spiegelbild für das Wasser (gespiegelte Kamera, Hoch: 35 %, Ultra: 50 % Auflösung).
 - `src/terrain.js` – Gelände als Höhenfeld: runde Ufer (geglättete Wassermaske), Gebirge aus dem Abstand zum Flachland, nahtlose Kanten zwischen Nachbarfeldern. In Hoch/Ultra: feineres Netz, Seegrund mit Wasserfläche, Grate im Gebirge, weiche Normalen.
 - `src/detail.js` – realistische Oberflächen (Hoch/Ultra): kachelbare Rausch-Textur im Browser erzeugt, Shader-Bausteine für Gelände, Modelle, Wasser und Gras. `src/grass.js` – Grasbüschel auf den Wiesen.
 - `src/geo.js` – Modell-Baukasten: viele Teile werden zu einem Mesh verschmolzen; Rauheit, Metall und Leuchten stehen pro Eckpunkt. Zwei Detailstufen der Grundformen (Low-Poly bzw. mehr Segmente, weiche Rundungen, Blätterwerk).
