@@ -1,5 +1,7 @@
 # Hexwelt
 
+<img src="icons/icon.svg" width="120" alt="Hexwelt-Logo">
+
 Ein 3D-Hex-Aufbauspiel für den Browser (Three.js, keine Build-Schritte).
 
 - **Kanten passen lassen:** Jede Kante, an der beide Seiten dieselbe Landschaft haben, gibt ⭐1. Die Vorschau zeigt grüne (passt) und rote (passt nicht) Markierungen. Passt ein ganzes Teil, gibt es ✨+2.
@@ -12,6 +14,8 @@ Ein 3D-Hex-Aufbauspiel für den Browser (Three.js, keine Build-Schritte).
 - **Länder:** werden beim Start zufällig gewählt. Aktuell: Winterland.
 
 ## Starten
+Am Handy: Seite öffnen → Teilen → „Zum Home-Bildschirm“. Dann startet Hexwelt wie eine App mit eigenem Logo.
+
 Den Ordner mit einem beliebigen statischen Webserver ausliefern, z. B. `python3 -m http.server`, dann `index.html` öffnen.
 
 ## Steuerung
