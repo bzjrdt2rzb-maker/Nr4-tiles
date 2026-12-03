@@ -721,70 +721,88 @@ const BENT = [[-1, 0], [0, 0], [1, -1]];
 const RHOMB = [[0, 0], [1, 0], [0, 1], [1, 1]];
 const LINE4 = [[-1, 0], [0, 0], [1, 0], [2, 0]];
 const shape = (s, t) => s.map(([q, r]) => [q, r, t]);
-const L = (id, name, icon, s, t, build) => ({ id, name, icon, bonus: s.length >= 4 ? 30 : 20, cells: shape(s, t), build });
+const L = (id, name, s, t, build) => ({ id, name, bonus: s.length >= 4 ? 30 : 20, cells: shape(s, t), build });
 
 const LANDMARKS = [
-  L('orcabay', 'Orca-Bucht', '🐋', TRI, 'water', buildOrcaBay),
-  L('lighthouse', 'Leuchtturm-Insel', '🗼', LINE3, 'water', buildLighthouseIsle),
-  L('icebergs', 'Eisberge', '🧊', RHOMB, 'water', buildIcebergs),
-  L('skating', 'Eislaufsee', '⛸️', BENT, 'water', buildSkatingLake),
-  L('castle', 'Schloss', '🏰', TRI, 'village', buildCastle),
-  L('city', 'Hochhausviertel', '🏙️', RHOMB, 'village', buildCity),
-  L('market', 'Weihnachtsmarkt', '🎄', LINE3, 'village', buildMarket),
-  L('station', 'Bahnhof', '🚂', LINE4, 'village', buildStation),
-  L('skistation', 'Skistation', '🎿', LINE3, 'rock', buildSkiStation),
-  L('skijump', 'Skisprungschanze', '⛷️', BENT, 'rock', buildSkiJump),
-  L('observatory', 'Sternwarte', '🔭', TRI, 'rock', buildObservatory),
-  L('mine', 'Kristallmine', '💠', RHOMB, 'rock', buildMine),
-  L('elkforest', 'Elchwald', '🫎', TRI, 'forest', buildElkForest),
-  L('sawmill', 'Sägewerk', '🪓', LINE3, 'forest', buildSawmill),
-  L('treehouses', 'Baumhausdorf', '🌳', BENT, 'forest', buildTreehouses),
-  L('reindeer', 'Rentierfarm', '🦌', RHOMB, 'forest', buildReindeerFarm),
-  L('palace', 'Eispalast', '💎', TRI, 'snow', buildIcePalace),
-  L('sledrace', 'Hundeschlitten-Rennen', '🛷', LINE3, 'snow', buildSledRace),
-  L('snowmen', 'Schneemann-Park', '⛄', BENT, 'snow', buildSnowmanPark),
-  L('snowfort', 'Schneeburg', '🏯', RHOMB, 'snow', buildSnowFort),
+  L('orcabay', 'Orca-Bucht', TRI, 'water', buildOrcaBay),
+  L('lighthouse', 'Leuchtturm-Insel', LINE3, 'water', buildLighthouseIsle),
+  L('icebergs', 'Eisberge', RHOMB, 'water', buildIcebergs),
+  L('skating', 'Eislaufsee', BENT, 'water', buildSkatingLake),
+  L('castle', 'Schloss', TRI, 'village', buildCastle),
+  L('city', 'Hochhausviertel', RHOMB, 'village', buildCity),
+  L('market', 'Weihnachtsmarkt', LINE3, 'village', buildMarket),
+  L('station', 'Bahnhof', LINE4, 'village', buildStation),
+  L('skistation', 'Skistation', LINE3, 'rock', buildSkiStation),
+  L('skijump', 'Skisprungschanze', BENT, 'rock', buildSkiJump),
+  L('observatory', 'Sternwarte', TRI, 'rock', buildObservatory),
+  L('mine', 'Kristallmine', RHOMB, 'rock', buildMine),
+  L('elkforest', 'Elchwald', TRI, 'forest', buildElkForest),
+  L('sawmill', 'Sägewerk', LINE3, 'forest', buildSawmill),
+  L('treehouses', 'Baumhausdorf', BENT, 'forest', buildTreehouses),
+  L('reindeer', 'Rentierfarm', RHOMB, 'forest', buildReindeerFarm),
+  L('palace', 'Eispalast', TRI, 'snow', buildIcePalace),
+  L('sledrace', 'Hundeschlitten-Rennen', LINE3, 'snow', buildSledRace),
+  L('snowmen', 'Schneemann-Park', BENT, 'snow', buildSnowmanPark),
+  L('snowfort', 'Schneeburg', RHOMB, 'snow', buildSnowFort),
 ];
 
 // ---------- Umgebung: Schneefall ----------
 
-function snowfall(scene) {
-  const N = 700, W = 44, H = 18;
-  const pos = new Float32Array(N * 3);
-  const speed = new Float32Array(N);
-  for (let i = 0; i < N; i++) {
-    pos[i * 3] = (Math.random() - 0.5) * W;
-    pos[i * 3 + 1] = Math.random() * H;
-    pos[i * 3 + 2] = (Math.random() - 0.5) * W;
-    speed[i] = 0.6 + Math.random() * 0.8;
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+function flakeTexture() {
   const cv = document.createElement('canvas');
-  cv.width = cv.height = 32;
+  cv.width = cv.height = 64;
   const ctx = cv.getContext('2d');
-  const grd = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+  const grd = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
   grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.35, 'rgba(255,255,255,.85)');
   grd.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = grd;
-  ctx.fillRect(0, 0, 32, 32);
+  ctx.fillRect(0, 0, 64, 64);
   const tex = new THREE.CanvasTexture(cv);
-  const mat = new THREE.PointsMaterial({ size: 0.16, map: tex, transparent: true, depthWrite: false, opacity: 0.9 });
-  const pts = new THREE.Points(geo, mat);
-  scene.add(pts);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Schneefall in zwei Ebenen: feine Flocken weit verteilt + wenige große, nahe Flocken (Tiefe)
+function snowfall(scene, opts = {}) {
+  const amount = opts.amount ?? 1;
+  const tex = flakeTexture();
+  const layers = [
+    { n: Math.round(650 * amount), W: 46, H: 18, size: 0.13, speed: [0.5, 1.1], sway: 0.15, opacity: 0.85 },
+    { n: Math.round(90 * amount), W: 30, H: 14, size: 0.3, speed: [0.9, 1.6], sway: 0.35, opacity: 0.55 },
+  ].filter((l) => l.n > 0);
+  const objs = layers.map((L) => {
+    const pos = new Float32Array(L.n * 3), speed = new Float32Array(L.n);
+    for (let i = 0; i < L.n; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * L.W;
+      pos[i * 3 + 1] = Math.random() * L.H;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * L.W;
+      speed[i] = L.speed[0] + Math.random() * (L.speed[1] - L.speed[0]);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({ size: L.size, map: tex, transparent: true, depthWrite: false, opacity: L.opacity, color: '#ffffff' });
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    scene.add(pts);
+    return { L, pos, speed, geo, mat, pts };
+  });
   let t = 0;
   return {
     update(dt, center) {
       t += dt;
-      for (let i = 0; i < N; i++) {
-        pos[i * 3 + 1] -= dt * speed[i];
-        pos[i * 3] += Math.sin(t * 0.8 + i) * dt * 0.15;
-        if (pos[i * 3 + 1] < 0) pos[i * 3 + 1] = H;
+      for (const o of objs) {
+        const { L, pos, speed } = o;
+        for (let i = 0; i < L.n; i++) {
+          pos[i * 3 + 1] -= dt * speed[i];
+          pos[i * 3] += Math.sin(t * 0.8 + i) * dt * L.sway;
+          if (pos[i * 3 + 1] < -1) pos[i * 3 + 1] = L.H;
+        }
+        o.geo.attributes.position.needsUpdate = true;
+        o.pts.position.set(center.x, 0, center.z);
       }
-      geo.attributes.position.needsUpdate = true;
-      pts.position.set(center.x, 0, center.z);
     },
-    dispose() { scene.remove(pts); geo.dispose(); mat.dispose(); tex.dispose(); },
+    dispose() { for (const o of objs) { scene.remove(o.pts); o.geo.dispose(); o.mat.dispose(); } tex.dispose(); },
   };
 }
 
@@ -893,7 +911,8 @@ function uniqueHotSpring(b, rng, top) {
 export default {
   id: 'winter',
   name: 'Winterland',
-  icon: '❄️',
+  glyph: 'snowflake',
+  ink: '#FFFFFF',
   background: '#8fb0e8',
   frontierColor: '#ffffff',
   slotColor: '#e9f7ff',
@@ -901,23 +920,51 @@ export default {
   defaultType: 'snow',
   start: ['snow', 'forest', 'snow', 'village', 'water', 'snow', 'forest'],
   terrains: {
-    snow: { name: 'Schnee', icon: '❄️', color: '#eaf4fc', side: '#b4c9e2', ui: '#e3effa', weight: 28, deco: decoSnow },
-    forest: { name: 'Wald', icon: '🌲', color: '#d5e6f1', side: '#93adc4', ui: '#3c8a55', weight: 26, deco: decoForest },
-    village: { name: 'Dorf', icon: '🏠', color: '#cbbde3', side: '#9585bb', ui: '#c79ae0', weight: 20, deco: decoVillage },
-    water: { name: 'See', icon: '💧', color: '#2e4a8c', side: '#22396d', ui: '#2e4a8c', height: 0.14, weight: 14, deco: decoWater },
-    rock: { name: 'Berg', icon: '⛰️', color: '#c3cdd9', side: '#8f9db0', ui: '#8e9bb0', weight: 12, deco: decoRock },
+    snow: { name: 'Schnee', glyph: 'snowflake', ink: '#3E6FC0', rough: 0.92, color: '#eaf4fc', side: '#b4c9e2', ui: '#e3effa', weight: 28, deco: decoSnow },
+    forest: { name: 'Wald', glyph: 'pine', ink: '#ECFFF1', rough: 0.9, color: '#d5e6f1', side: '#93adc4', ui: '#3c8a55', weight: 26, deco: decoForest },
+    village: { name: 'Dorf', glyph: 'house', ink: '#FFF6FF', rough: 0.85, color: '#cbbde3', side: '#9585bb', ui: '#b27fd4', weight: 20, deco: decoVillage },
+    water: { name: 'See', glyph: 'drop', ink: '#A8DCFF', rough: 0.12, color: '#2e4a8c', side: '#22396d', ui: '#2e4a8c', height: 0.14, weight: 14, deco: decoWater },
+    rock: { name: 'Berg', glyph: 'mountain', ink: '#F4F7FC', rough: 0.8, color: '#c3cdd9', side: '#8f9db0', ui: '#7d8aa0', weight: 12, deco: decoRock },
   },
   supers: LANDMARKS,
   edgeDeco,
-  clusterNames: { rock: '⛰️ Gebirge', forest: '🌲 Urwald', village: '🏘️ Stadt', water: '🌊 Meer', snow: '❄️ Schneefeld' },
+  clusterNames: { rock: 'Gebirge', forest: 'Urwald', village: 'Stadt', water: 'Meer', snow: 'Schneefeld' },
   uniqueBase: { color: '#dde9f2', side: '#7a5a4c' },
   uniques: [
-    { id: 'cabin', name: 'Waldhütte', icon: '🛖', likes: 'forest', mult: 2, build: uniqueCabin },
-    { id: 'icefishing', name: 'Eisangler-Camp', icon: '🎣', likes: 'water', mult: 2, build: uniqueIceFishing },
-    { id: 'chapel', name: 'Bergkapelle', icon: '⛪', likes: 'rock', mult: 2, build: uniqueChapel },
-    { id: 'townhall', name: 'Rathaus', icon: '🏛️', likes: 'village', mult: 2, build: uniqueTownHall },
-    { id: 'igloos', name: 'Iglu-Siedlung', icon: '🧊', likes: 'snow', mult: 2, build: uniqueIgloos },
-    { id: 'hotspring', name: 'Heiße Quelle', icon: '♨️', likes: 'rock', mult: 3, build: uniqueHotSpring },
+    { id: 'cabin', name: 'Waldhütte', likes: 'forest', mult: 2, build: uniqueCabin },
+    { id: 'icefishing', name: 'Eisangler-Camp', likes: 'water', mult: 2, build: uniqueIceFishing },
+    { id: 'chapel', name: 'Bergkapelle', likes: 'rock', mult: 2, build: uniqueChapel },
+    { id: 'townhall', name: 'Rathaus', likes: 'village', mult: 2, build: uniqueTownHall },
+    { id: 'igloos', name: 'Iglu-Siedlung', likes: 'snow', mult: 2, build: uniqueIgloos },
+    { id: 'hotspring', name: 'Heiße Quelle', likes: 'rock', mult: 3, build: uniqueHotSpring },
   ],
   ambient: snowfall,
+  // Himmel/Licht
+  sky: { top: '#4a64c0', mid: '#7f9de2', horizon: '#b9ccf3', fog: '#9fb6e8', sun: '#ffe7c7', fill: '#9fb8ff', rim: '#e6efff', clouds: '#dfe8ff' },
+  // Oberfläche je Farbe: [Rauheit, Metall, Leuchten]
+  surfaces: {
+    // Fenster, Lichter, Feuer: leuchten (Bloom)
+    '#ffd45e': [0.5, 0, 1], '#fff3a0': [0.4, 0, 1.2], '#ffd86b': [0.5, 0, 0.9], '#ffd84a': [0.4, 0, 0.8],
+    '#ff9a2b': [0.5, 0, 1.1], '#ffe066': [0.4, 0, 1.3], '#9b7bff': [0.2, 0, 0.6], '#7fd6ff': [0.2, 0, 0.6], '#ff8fd0': [0.2, 0, 0.6],
+    // Eis und Wasser: glatt
+    '#cdeeff': [0.18, 0, 0], '#bfe6ff': [0.2, 0, 0], '#e6f6ff': [0.25, 0, 0], '#8fd3ff': [0.1, 0, 0], '#6fd1c9': [0.12, 0, 0],
+    '#dff3ff': [0.22, 0, 0], '#e3f5fd': [0.25, 0, 0], '#e6f7ff': [0.25, 0, 0], '#e8f6ff': [0.25, 0, 0], '#2e4a8c': [0.15, 0, 0], '#1f3a78': [0.12, 0, 0],
+    // Metall
+    '#e8c25a': [0.3, 1, 0], '#5a5f6a': [0.4, 0.7, 0], '#33363d': [0.45, 0.6, 0], '#555': [0.4, 0.7, 0], '#2b2f3a': [0.5, 0.3, 0],
+    // Glatte Farben (Schlitten, Boote, Lack)
+    '#d94a4a': [0.45, 0, 0], '#3f6bd9': [0.45, 0, 0], '#c94a3a': [0.5, 0, 0],
+  },
+  // Englische Namen (Sprache in den Einstellungen)
+  en: {
+    name: 'Winterland',
+    terrains: { snow: 'Snow', forest: 'Forest', village: 'Village', water: 'Lake', rock: 'Mountain' },
+    clusters: { rock: 'Mountain range', forest: 'Wildwood', village: 'Town', water: 'Sea', snow: 'Snowfield' },
+    supers: {
+      orcabay: 'Orca Bay', lighthouse: 'Lighthouse Isle', icebergs: 'Icebergs', skating: 'Skating Lake', castle: 'Castle',
+      city: 'High-Rise Quarter', market: 'Christmas Market', station: 'Railway Station', skistation: 'Ski Station', skijump: 'Ski Jump',
+      observatory: 'Observatory', mine: 'Crystal Mine', elkforest: 'Elk Forest', sawmill: 'Sawmill', treehouses: 'Treehouse Village',
+      reindeer: 'Reindeer Farm', palace: 'Ice Palace', sledrace: 'Dog Sled Race', snowmen: 'Snowman Park', snowfort: 'Snow Fort',
+    },
+    uniques: { cabin: 'Forest Cabin', icefishing: 'Ice Fishing Camp', chapel: 'Mountain Chapel', townhall: 'Town Hall', igloos: 'Igloo Village', hotspring: 'Hot Spring' },
+  },
 };

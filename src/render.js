@@ -1,0 +1,227 @@
+// Renderer, Licht, Himmel, Wolkenmeer und Qualitätsstufen (Niedrig bis Ultra)
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+
+export const TIERS = {
+  low: { pr: 1, shadow: 1024, soft: false, post: false, ao: false, fx: 0.45, snow: 0.35, clouds: 1 },
+  medium: { pr: 1.5, shadow: 1024, soft: true, post: false, ao: false, fx: 0.75, snow: 0.7, clouds: 2 },
+  high: { pr: 2, shadow: 2048, soft: true, post: true, ao: false, fx: 1, snow: 1, clouds: 3 },
+  ultra: { pr: 2, shadow: 4096, soft: true, post: true, ao: true, fx: 1.3, snow: 1.3, clouds: 3 },
+};
+export const TIER_ORDER = ['low', 'medium', 'high', 'ultra'];
+const IS_TOUCH = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+export const autoTier = () => (IS_TOUCH ? 'medium' : 'high');
+
+function gradientTexture(stops, w = 4, h = 256) {
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  stops.forEach(([o, c]) => g.addColorStop(o, c));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// weiche, kachelbare Wolken
+function cloudTexture(seed = 1) {
+  const S = 512;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const ctx = cv.getContext('2d');
+  let a = seed * 9301 + 49297;
+  const rnd = () => { a = (a * 9301 + 49297) % 233280; return a / 233280; };
+  for (let i = 0; i < 70; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 30 + rnd() * 90, al = 0.08 + rnd() * 0.22;
+    for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) {
+      const g = ctx.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+      g.addColorStop(0, `rgba(255,255,255,${al})`);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+    }
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// Umgebungslicht aus einem kleinen Himmel (Verlauf + Sonne) – auch für Vorschaubilder
+export function skyEnvironment(pmrem, sky = {}) {
+  const es = new THREE.Scene();
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    uniforms: { top: { value: new THREE.Color(sky.top || '#4a64c0') }, mid: { value: new THREE.Color(sky.horizon || '#b9ccf3') }, bot: { value: new THREE.Color('#8d9cc0') } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vP; void main(){ float h = vP.y; vec3 c = h > 0.0 ? mix(mid, top, pow(h, 0.6)) : mix(mid, bot, pow(-h, 0.5)); gl_FragColor = vec4(c, 1.0); }',
+  });
+  es.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), mat));
+  const sunBall = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(sky.sun || '#ffe7c7').multiplyScalar(12) }));
+  sunBall.position.set(4.5, 7.5, 3.5);
+  es.add(sunBall);
+  const tex = pmrem.fromScene(es, 0.03).texture;
+  es.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+  return tex;
+}
+
+export function createGfx(container) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  container.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 220);
+
+  // Licht: Hauptlicht (warm, Schatten), Fülllicht (kühl), Randlicht (Kontur), Himmel
+  const hemi = new THREE.HemisphereLight('#e3ecff', '#7f8fb5', 0.55);
+  const sun = new THREE.DirectionalLight('#ffe7c7', 2.7);
+  sun.castShadow = true;
+  Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 80 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
+  const fill = new THREE.DirectionalLight('#9fb8ff', 0.55);
+  const rim = new THREE.DirectionalLight('#e6efff', 1.0);
+  scene.add(hemi, sun, sun.target, fill, fill.target, rim, rim.target);
+  // Lichtblitz für große Momente (immer vorhanden, damit keine Shader neu gebaut werden)
+  const flash = new THREE.PointLight('#ffe9b0', 0, 9, 1.6);
+  scene.add(flash);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  let envTex = null, clouds = [], cloudTex = [];
+
+  function applySky(sky) {
+    scene.background?.dispose?.();
+    scene.background = gradientTexture([[0, sky.horizon], [0.45, sky.mid], [1, sky.top]]);
+    scene.fog = new THREE.Fog(sky.fog, 34, 90);
+    sun.color.set(sky.sun); fill.color.set(sky.fill); rim.color.set(sky.rim);
+    envTex?.dispose();
+    envTex = skyEnvironment(pmrem, sky);
+    scene.environment = envTex;
+    buildClouds(sky.clouds);
+  }
+
+  let cloudColor = '#f4f8ff';
+  function buildClouds(color = cloudColor) {
+    cloudColor = color;
+    for (const c of clouds) { scene.remove(c); c.geometry.dispose(); c.material.dispose(); }
+    cloudTex.forEach((t) => t.dispose());
+    clouds = []; cloudTex = [];
+    const layers = [{ y: -1.8, o: 0.32, rep: 7, sp: 0.004 }, { y: -4.5, o: 0.3, rep: 5, sp: 0.0025 }, { y: -9, o: 0.42, rep: 3.5, sp: 0.0012 }].slice(0, tier.clouds);
+    layers.forEach((L, i) => {
+      const tex = cloudTexture(i + 3);
+      tex.repeat.set(L.rep, L.rep);
+      cloudTex.push(tex);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(260, 260).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, opacity: L.o, depthWrite: false }));
+      m.position.y = L.y;
+      m.renderOrder = -10 + i;
+      m.userData.sp = L.sp;
+      scene.add(m);
+      clouds.push(m);
+    });
+  }
+
+  // ---------- Qualitätsstufen ----------
+  let tier = TIERS.medium, tierName = 'medium';
+  let composer = null, bloom = null;
+  let pixelRatio = 1;
+  const sizeAll = () => {
+    const w = window.innerWidth, h = window.innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(w, h);
+    if (composer) { composer.setPixelRatio(pixelRatio); composer.setSize(w, h); }
+  };
+  function setTier(name) {
+    tierName = name;
+    tier = TIERS[name];
+    pixelRatio = Math.min(window.devicePixelRatio || 1, tier.pr);
+    const type = tier.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    if (renderer.shadowMap.type !== type) {
+      renderer.shadowMap.type = type;
+      scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
+    }
+    if (sun.shadow.mapSize.x !== tier.shadow) {
+      sun.shadow.mapSize.set(tier.shadow, tier.shadow);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+    if (composer) { composer.dispose(); composer = null; bloom = null; }
+    if (tier.post) {
+      const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+      composer = new EffectComposer(renderer, rt);
+      composer.addPass(new RenderPass(scene, camera));
+      if (tier.ao) {
+        const ao = new GTAOPass(scene, camera, window.innerWidth, window.innerHeight);
+        ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.4, thickness: 1, scale: 1 });
+        ao.blendIntensity = 0.85;
+        // Sprites, Partikel und durchsichtige Flächen werfen keine Verschattung.
+        // Den Hintergrund ebenfalls ausblenden: three.js zeichnet ihn sonst als 2x2-Fläche
+        // mit dem Normalen-Material mitten in die Welt (dunkles Viereck am Ursprung).
+        ao.overrideVisibility = function () {
+          const cache = this._visibilityCache;
+          this._bg = this.scene.background;
+          this.scene.background = null;
+          this.scene.traverse((o) => {
+            cache.set(o, o.visible);
+            if (o.isPoints || o.isLine || o.isSprite || o.userData.noAO || (o.material && [].concat(o.material).some((m) => m.transparent))) o.visible = false;
+          });
+        };
+        const restore = ao.restoreVisibility;
+        ao.restoreVisibility = function () { restore.call(this); this.scene.background = this._bg; };
+        composer.addPass(ao);
+      }
+      bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth / 2, window.innerHeight / 2), 0.55, 0.4, 0);
+      // Bloom nur für Leuchtendes: die Materialien schreiben ihre Leuchtstärke in Alpha (> 1)
+      bloom.materialHighPassFilter.fragmentShader = `
+        uniform sampler2D tDiffuse; varying vec2 vUv;
+        void main() {
+          vec4 t = texture2D(tDiffuse, vUv);
+          float e = clamp(t.a - 1.0, 0.0, 2.0);
+          gl_FragColor = vec4(min(t.rgb, vec3(4.0)) * e * 0.12, 1.0);
+        }`;
+      bloom.materialHighPassFilter.needsUpdate = true;
+      composer.addPass(bloom);
+      composer.addPass(new OutputPass());
+    }
+    buildClouds();
+    sizeAll();
+  }
+  window.addEventListener('resize', sizeAll);
+
+  const camFwd = new THREE.Vector3();
+  function frame(dt, target) {
+    sun.position.set(target.x + 10, 22, target.z + 8);
+    sun.target.position.copy(target);
+    fill.position.set(target.x - 12, 9, target.z - 7);
+    fill.target.position.copy(target);
+    camera.getWorldDirection(camFwd);
+    rim.position.set(target.x + camFwd.x * 14, 7, target.z + camFwd.z * 14);
+    rim.target.position.copy(target);
+    for (const c of clouds) {
+      c.position.x = target.x; c.position.z = target.z;
+      c.material.map.offset.set(target.x / 260 * c.material.map.repeat.x + performance.now() * c.userData.sp * 0.001, -target.z / 260 * c.material.map.repeat.y);
+    }
+    if (flash.intensity > 0.01) flash.intensity *= Math.exp(-dt * 5); else flash.intensity = 0;
+    if (composer) composer.render(dt); else renderer.render(scene, camera);
+  }
+  function flashAt(x, y, z, power = 30) { flash.position.set(x, y, z); flash.intensity = power; }
+
+  return {
+    renderer, scene, camera, sun, applySky, setTier, frame, flashAt,
+    get tierName() { return tierName; }, get tier() { return tier; },
+    get pixelRatio() { return pixelRatio; }, get composer() { return composer; },
+  };
+}

@@ -2,25 +2,53 @@
 
 <img src="icons/icon.svg" width="120" alt="Hexwelt-Logo">
 
-Ein 3D-Hex-Aufbauspiel für den Browser (Three.js, keine Build-Schritte).
+Ein 3D-Hex-Aufbauspiel für den Browser (Three.js, keine Build-Schritte). Spielbar unter
+<https://bzjrdt2rzb-maker.github.io/Nr4-tiles/>.
 
-- **Kanten passen lassen:** Jede Kante, an der beide Seiten dieselbe Landschaft haben, gibt ⭐1. Die Vorschau zeigt grüne (passt) und rote (passt nicht) Markierungen. Passt ein ganzes Teil, gibt es ✨+2.
-- **Halbe Felder:** Viele Felder sind geteilt (3/3, 2/4, 1/5 – z. B. halb Wald, halb Dorf). Jede Seite zählt für sich, so entstehen Übergänge.
-- **Zusammenwachsen:** Gleiche Nachbarn werden verbunden (Bergketten, Waldränder, Wege, Zäune). Felder, die rundum von ihrer Art umgeben sind, werden zum Kern einer großen Landschaft (⛰️ Gebirge, 🌲 Urwald, 🏘️ Stadt, 🌊 Meer, ❄️ Schneefeld) – mit eigener Optik und +3.
-- **Endloser Stapel:** unbegrenzt viele Teile – immer ein einzelnes Feld (nur Baupläne sind größer), drehbar in 60°-Schritten. Joker 🌈 passen sich jeder Nachbarseite an.
-- **Baupläne 📐:** kommen selten im Stapel (höchstens 2 offen). Mit der verlangten Feldart gefüllt entsteht eine von 20 Speziallandschaften (Orca-Bucht, Leuchtturm, Eisberge, Eislaufsee, Schloss, Stadt, Weihnachtsmarkt, Bahnhof, Skistation, Schanze, Sternwarte, Mine, Elchwald, Sägewerk, Baumhäuser, Rentierfarm, Eispalast, Schlittenrennen, Schneemann-Park, Schneefestung).
-- **Einzigartige Felder 🎁:** Belohnung bei Stern-Meilensteinen (ohne Werbung). Kanten zur Lieblings-Feldart zählen ×2 oder ×3.
-- **Modi:** Sandbox (frei, mit Rückgängig) und Highscore (Bauenergie ⚡).
+## Spielprinzip
+- **Kanten passen lassen:** Jede Kante, an der beide Seiten dieselbe Landschaft haben, gibt 1 Punkt. Die Vorschau zeigt Striche (passt) und Kreuze (passt nicht). Passt ein ganzes Teil, gibt es „Perfekt“ mit 2 Extrapunkten.
+- **Halbe Felder:** Viele Felder sind geteilt (3/3, 2/4, 1/5 – z. B. halb Wald, halb Dorf). Jede Seite zählt für sich.
+- **Zusammenwachsen:** Gleiche Nachbarn werden verbunden (Bergketten, Waldränder, Wege, Zäune). Felder, die rundum von ihrer Art umgeben sind, werden zum Kern einer großen Landschaft (Gebirge, Urwald, Stadt, Meer, Schneefeld) – mit eigener Optik und 3 Extrapunkten.
+- **Endloser Stapel:** unbegrenzt viele Teile, immer ein einzelnes Feld (nur Baupläne sind größer), drehbar in 60°-Schritten. Joker passen sich jeder Nachbarseite an.
+- **Baupläne:** kommen selten im Stapel (höchstens 2 offen). Mit der verlangten Feldart gefüllt entsteht eine von 20 Speziallandschaften. Halbe Felder zählen, wenn die verlangte Art darauf vorkommt.
+- **Einzigartige Felder:** Belohnung bei Punkte-Meilensteinen (ohne Werbung). Kanten zur Lieblings-Feldart zählen doppelt oder dreifach.
+- **Sammlung:** alle gebauten Speziallandschaften und gefundenen einzigartigen Felder mit 3D-Vorschau.
+- **Modi:** Sandbox (frei, mit Rückgängig) und Highscore (jedes Teil kostet Energie, gute Platzierungen laden auf).
 - **Länder:** werden beim Start zufällig gewählt. Aktuell: Winterland.
 
 ## Starten
-Am Handy: Seite öffnen → Teilen → „Zum Home-Bildschirm“. Dann startet Hexwelt wie eine App mit eigenem Logo.
+Am Handy: Seite öffnen, dann Teilen und „Zum Home-Bildschirm“. Hexwelt startet dann wie eine App und läuft nach dem ersten Laden auch offline.
 
-Den Ordner mit einem beliebigen statischen Webserver ausliefern, z. B. `python3 -m http.server`, dann `index.html` öffnen.
+Lokal: den Ordner mit einem statischen Webserver ausliefern, z. B. `python3 -m http.server`, dann `index.html` öffnen.
 
 ## Steuerung
-- **Touch:** Feld antippen = Vorschau. Vorschau mit zwei Fingern drehen (oder antippen) = Teil drehen, Vorschau ziehen = verschieben, ✓ = setzen, ✕ = abbrechen. Ohne Vorschau: wischen = Karte verschieben, zwei Finger = zoomen und Karte drehen.
-- **Maus:** Vorschau folgt der Maus, Klick = setzen, Rechtsklick / R = Teil drehen, rechts ziehen oder Q/E = Kamera drehen, Ziehen = verschieben, Mausrad = Zoom, Strg+Z = rückgängig.
+Alle Tasten lassen sich in den Optionen neu belegen.
+
+| | Touch | Maus | Tastatur | Gamepad |
+|---|---|---|---|---|
+| Vorschau | Feld antippen | Maus bewegen | Pfeiltasten | linker Stick / Steuerkreuz |
+| Drehen | Vorschau antippen oder mit zwei Fingern drehen | Rechtsklick | R (zurück: F) | LB / RB / X |
+| Setzen | Knopf „Setzen“ | Linksklick | Enter / Leertaste | A |
+| Abbrechen | Knopf mit Kreuz | – | Rücktaste | B |
+| Rückgängig (Sandbox) | Knopf | Strg+Z | Z | Y |
+| Kamera | wischen, zwei Finger zoomen/drehen | ziehen, Mausrad, Q/E | W A S D, Q/E, +/- | rechter Stick, LT/RT |
+| Menü / Pause | Menüknopf | – | Esc | Start |
+
+In Menüs: Pfeiltasten oder Steuerkreuz bewegen den Fokus, Enter oder A bestätigt, Esc oder B geht zurück, LB/RB wechseln die Reiter.
+
+## Optionen
+- **Grafik:** Automatisch, Niedrig, Mittel, Hoch, Ultra. Hoch und Ultra schalten Leuchten (Bloom nur auf leuchtenden Flächen wie Fenstern und Feuer) und auf Ultra Umgebungsverdeckung (GTAO) zu. „Automatisch“ senkt die Stufe, wenn das Spiel ruckelt. Optional FPS-Anzeige.
+- **Ton:** Gesamt, Musik und Effekte getrennt. Musik und Effekte werden im Browser erzeugt (keine Audiodateien).
+- **Barrierefreiheit:** Bewegung reduzieren, Bildschirmwackeln aus, hoher Kontrast, Modus für Farbsehschwäche (Blau/Orange statt Grün/Rot), Größe der Bedienelemente 80–150 %, Vibration.
+- **Sprache:** Deutsch oder Englisch.
+
+## Technik
+- `src/render.js` – Renderer, Licht, Himmel als Umgebungslicht, Wolkenmeer, Qualitätsstufen und Nachbearbeitung.
+- `src/geo.js` – Low-Poly-Baukasten: viele Teile werden zu einem Mesh verschmolzen; Rauheit, Metall und Leuchten stehen pro Eckpunkt.
+- `src/icons.js` – eigenes SVG-Symbolsystem (Bedienung, Spielsymbole, Landschaftssymbole). Keine Emoji.
+- `src/fx.js` – Partikel (Staub, Funken, Ringe, Konfetti). `src/audio.js` – Klänge, Musik, Vibration.
+- `src/screens.js` – Menü mit Spielen, Sammlung, Anleitung und Optionen. `src/i18n.js` – Texte. `src/settings.js` – Einstellungen und Tastenbelegung.
+- `sw.js` – Offline-Zwischenspeicher (erst Netz, sonst Speicher).
 
 ## Neues Land hinzufügen
-`src/themes/winter.js` als Vorlage kopieren (Terrains mit Farben und `deco(b, ctx)`, `edgeDeco` für Verbindungen, `clusterNames`, Speziallandschaften mit Bauplan und `build`-Funktion) und in `src/themes/index.js` in `THEMES` eintragen.
+`src/themes/winter.js` als Vorlage kopieren (Terrains mit Farben, Symbol und `deco(b, ctx)`, `edgeDeco` für Verbindungen, `clusterNames`, Speziallandschaften mit Bauplan und `build`-Funktion, `sky`, `surfaces`, englische Namen unter `en`) und in `src/themes/index.js` in `THEMES` eintragen.

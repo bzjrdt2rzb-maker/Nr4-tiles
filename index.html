@@ -6,14 +6,19 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Hexwelt">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#5b7fc0">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1e1b4b">
+<meta name="description" content="Hexwelt – endlos Land bauen, Feld für Feld. Ein 3D-Hex-Aufbauspiel im Browser.">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Hexwelt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap">
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js">
 <script type="importmap">
 {
   "imports": {
@@ -25,103 +30,161 @@
 </head>
 <body>
 <div id="app"></div>
+<div id="vignette" aria-hidden="true"></div>
 
-<!-- Oben links: Punkte -->
-<div class="hud tl">
-  <div class="stat"><span class="ico">⭐</span><span id="score">0</span></div>
-  <div class="rprog" title="Nächstes einzigartiges Feld"><span>🎁</span><div class="rbar"><div id="rewardBar"></div></div><small id="rewardProg"></small></div>
-  <div class="stat energy hidden" id="energyBox" title="Bauenergie: jedes Teil kostet 1, gute Platzierungen und Speziallandschaften geben Energie zurück"><span class="ico">⚡</span><span id="energy">0</span></div>
-  <div class="sub"><span id="themeName"></span> · <span id="modeLabel"></span><span id="bestBox" class="hidden"> · Rekord <b id="best">0</b></span></div>
-</div>
-
-<!-- Oben rechts: Stapel -->
-<div class="hud tr">
-  <div class="stack">
-    <div id="curWrap" class="cur" title="Antippen zum Drehen"><canvas id="cur"></canvas><span class="rot">⟳</span></div>
-    <div class="nexts"><canvas id="next1"></canvas><canvas id="next2"></canvas></div>
-  </div>
-  <div id="curLabel" class="label"></div>
-</div>
-
-<!-- Unten: Steuerung -->
-<div class="hud bottom">
-  <button id="btnMenu" class="btn round" title="Menü (Esc)">☰</button>
-  <button id="btnUndo" class="btn round" title="Rückgängig (Strg+Z)">↶</button>
-  <button id="btnRotate" class="btn round" title="Teil drehen (R / Rechtsklick)">⟳</button>
-  <button id="btnCancel" class="btn round hidden" title="Vorschau weg">✕</button>
-  <button id="btnPlace" class="btn big ok hidden">✓ Setzen</button>
-</div>
-
-<div id="toast"></div>
-<div id="banner"></div>
-
-<!-- Menü -->
-<div id="menu" class="overlay hidden">
-  <div class="card">
-    <h1>Hexwelt</h1>
-    <p class="tag">Endlos Land bauen – Feld für Feld</p>
-    <div class="land">Land dieser Runde: <b id="menuTheme"></b> <small id="menuThemeCount"></small></div>
-    <button id="btnResume" class="btn wide hidden">▶ Weiterspielen</button>
-    <div class="modes">
-      <div class="mode">
-        <button id="btnSandbox" class="btn wide">🏖️ Sandbox</button>
-        <small>Frei bauen, ohne Ende, mit Rückgängig.</small>
-        <button id="cont-sandbox" class="btn wide ghost hidden">Gespeichertes Sandbox-Spiel fortsetzen</button>
-      </div>
-      <div class="mode">
-        <button id="btnScore" class="btn wide gold">🏆 Highscore</button>
-        <small>Jedes Teil kostet ⚡1. Gute Platzierungen und Speziallandschaften laden ⚡ auf. Bei 0 ist Schluss. Rekord: <b id="menuBest">0</b></small>
-        <button id="cont-score" class="btn wide ghost hidden">Gespeichertes Highscore-Spiel fortsetzen</button>
-      </div>
+<!-- Ladebildschirm -->
+<section id="loader" class="screen" aria-live="polite">
+  <div class="loader-bg" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="loader-card">
+    <img src="icons/icon.svg" class="loader-logo" width="112" height="112" alt="">
+    <h1 class="title">Hexwelt</h1>
+    <p class="loader-tag" data-t="tagline">Endlos Land bauen – Feld für Feld</p>
+    <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="loadBar"></div></div>
+    <p id="loadStep" class="loader-step">Lade 3D-Engine …</p>
+    <p class="loader-tip"><span class="tip-badge">Tipp</span> <span id="loadTip">Gleiche Landschaften nebeneinander geben Punkte.</span></p>
+    <div id="loadError" class="loader-error hidden">
+      <p id="loadErrorText">Laden fehlgeschlagen. Prüfe deine Internetverbindung.</p>
+      <button class="btn primary" type="button" onclick="location.reload()">Erneut versuchen</button>
     </div>
-    <details>
-      <summary>So wird gespielt</summary>
-      <ul class="rules">
-        <li><b>Ziel:</b> Gleiche Landschaften aneinanderlegen! Jede Kante, an der beide Seiten gleich sind, gibt ⭐1. Grüne Striche in der Vorschau = passt, rote = passt nicht.</li>
-        <li><b>Halbe Felder:</b> Manche Felder sind geteilt (z. B. halb Wald, halb Dorf). Jede Seite zählt für sich – so baust du Übergänge.</li>
-        <li><b>Perfekt:</b> Passen alle Kanten eines Teils, gibt es ✨+2 extra.</li>
-        <li><b>Große Gruppen</b> wachsen zusammen: Felder, die rundum von ihrer Art umgeben sind, werden zu ⛰️ Gebirge, 🌲 Urwald, 🏘️ Stadt, 🌊 Meer … (+3).</li>
-        <li><b>Handy:</b> Feld antippen = Vorschau. Vorschau mit zwei Fingern drehen (oder antippen) = Teil drehen, ziehen = verschieben, ✓ = setzen, ✕ = abbrechen. Ohne Vorschau: wischen = Karte verschieben, zwei Finger = zoomen und Karte drehen.</li>
-        <li><b>PC:</b> Vorschau folgt der Maus, Klick = setzen. Rechtsklick oder R = drehen, rechts ziehen oder Q/E = Kamera drehen, Mausrad = Zoom.</li>
-        <li>🌈 <b>Joker</b> passt sich an jede Nachbarseite an.</li>
-        <li>📐 <b>Baupläne</b> kommen ab und zu im Stapel. Setz den Rahmen ab und füll ihn mit Feldern, auf denen die angezeigte Feldart vorkommt – halbe Felder reichen. Dann entsteht eine Speziallandschaft – über 20 verschiedene!</li>
-      </ul>
-    </details>
-    <h3>Speziallandschaften in diesem Land</h3>
-    <ul id="recipes" class="recipes"></ul>
-    <h3>Einzigartige Felder 🎁</h3>
-    <small class="hint">Gibt es als Belohnung, wenn der 🎁-Balken voll ist. Kanten zur Lieblings-Feldart zählen mehrfach.</small>
-    <ul id="uniques" class="recipes"></ul>
+  </div>
+</section>
+<script>
+  // Ladefortschritt (läuft, bevor die 3D-Engine geladen ist)
+  (function () {
+    var p = 0, done = false, bar = document.getElementById('loadBar'), pb = bar.parentNode;
+    var tips = ['Gleiche Landschaften nebeneinander geben Punkte.', 'Halbe Felder sind perfekt für Übergänge.', 'Baupläne werden zu Speziallandschaften mit großem Bonus.', 'Felder, die rundum von ihrer Art umgeben sind, wachsen zu Gebirgen, Städten oder Meeren.', 'Der Joker passt sich jeder Nachbarseite an.'];
+    document.getElementById('loadTip').textContent = tips[Math.floor(Math.random() * tips.length)];
+    function set(v) { p = Math.max(p, v); bar.style.transform = 'scaleX(' + p / 100 + ')'; pb.setAttribute('aria-valuenow', Math.round(p)); }
+    var timer = setInterval(function () { if (!done) set(p + (70 - p) * 0.04); }, 100);
+    window.__load = function (v, step) { set(v); if (step) document.getElementById('loadStep').textContent = step; if (v >= 100) { done = true; clearInterval(timer); } };
+    window.__loadFail = function () {
+      done = true; clearInterval(timer);
+      document.getElementById('loadError').classList.remove('hidden');
+      document.getElementById('loadStep').classList.add('hidden');
+      pb.classList.add('failed');
+    };
+    setTimeout(function () { if (!done) window.__loadFail(); }, 30000);
+  })();
+</script>
+
+<!-- HUD oben links: Punkte, Belohnung, Energie -->
+<header class="hud tl" id="hudTL">
+  <div class="panel score-panel">
+    <div class="score-row" data-t-title="score">
+      <svg class="gi big" aria-hidden="true"><use href="#g-star"></use></svg>
+      <span id="score" class="num">0</span>
+      <span id="saveInd" class="save-ind" data-t-title="saved"><svg class="i" aria-hidden="true"><use href="#i-cloud"></use></svg></span>
+    </div>
+    <div class="reward-row" data-t-title="reward">
+      <svg class="gi" aria-hidden="true"><use href="#g-gift"></use></svg>
+      <div class="bar reward-bar"><div id="rewardBar"></div></div>
+      <span id="rewardProg" class="num small">0/50</span>
+    </div>
+    <div class="energy-row hidden" id="energyBox" data-t-title="energyHint">
+      <svg class="gi" aria-hidden="true"><use href="#g-energy"></use></svg>
+      <div class="bar energy-bar"><div id="energyGhost"></div><div id="energyFill"></div><div id="energyTicks"></div></div>
+      <span id="energy" class="num small">20</span>
+    </div>
+    <div class="meta">
+      <span class="meta-land"><svg class="ti tiny" aria-hidden="true"><use href="#t-theme"></use></svg><span id="themeName"></span></span>
+      <span id="modeLabel" class="meta-pill"></span>
+      <span id="bestBox" class="meta-pill hidden"><svg class="gi tiny" aria-hidden="true"><use href="#g-crown"></use></svg><b id="best" class="num">0</b></span>
+    </div>
+  </div>
+  <div id="offline" class="chip warn hidden" role="status"><svg class="i" aria-hidden="true"><use href="#i-wifiOff"></use></svg><span data-t="offline"></span></div>
+</header>
+
+<!-- HUD oben rechts: Stapel -->
+<aside class="hud tr" id="hudTR">
+  <div class="panel stack">
+    <button id="curWrap" class="cur" type="button" data-t-title="current">
+      <canvas id="cur"></canvas>
+      <span class="cur-rot"><svg class="i" aria-hidden="true"><use href="#i-rotate"></use></svg></span>
+    </button>
+    <div class="nexts" data-t-title="next"><canvas id="next1"></canvas><canvas id="next2"></canvas></div>
+  </div>
+  <div id="curLabel" class="panel label"></div>
+</aside>
+
+<!-- Unten: Aktionsleiste -->
+<nav class="hud bottom" id="actionBar">
+  <button id="btnMenu" class="btn icon" type="button" data-t-title="menu"><svg class="i" aria-hidden="true"><use href="#i-menu"></use></svg></button>
+  <button id="btnUndo" class="btn icon" type="button" data-t-title="undo"><svg class="i" aria-hidden="true"><use href="#i-undo"></use></svg></button>
+  <button id="btnRotate" class="btn" type="button" data-t-title="rotate"><svg class="i" aria-hidden="true"><use href="#i-rotate"></use></svg><span data-t="rotate">Drehen</span></button>
+  <button id="btnCancel" class="btn icon hidden" type="button" data-t-title="cancel"><svg class="i" aria-hidden="true"><use href="#i-x"></use></svg></button>
+  <button id="btnPlace" class="btn primary hidden" type="button" data-t-title="place"><svg class="i" aria-hidden="true"><use href="#i-check"></use></svg><span data-t="place">Setzen</span></button>
+</nav>
+
+<div id="fpsBox" class="chip fps hidden" aria-hidden="true"></div>
+<div id="coach" class="coach hidden" role="status" aria-live="polite"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="banner" class="banner" aria-live="assertive"></div>
+<div id="floats" aria-hidden="true"></div>
+
+<!-- Menü (Pause / Start) -->
+<div id="menu" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+  <div class="menu-card">
+    <div class="menu-body" id="menuBody"></div>
+    <nav class="tabbar" role="tablist" id="tabbar">
+      <button role="tab" class="tab" data-tab="play" type="button"><svg class="i" aria-hidden="true"><use href="#i-play"></use></svg><span data-t="tabPlay"></span></button>
+      <button role="tab" class="tab" data-tab="collection" type="button"><svg class="i" aria-hidden="true"><use href="#i-hexes"></use></svg><span data-t="tabCollection"></span></button>
+      <button role="tab" class="tab" data-tab="guide" type="button"><svg class="i" aria-hidden="true"><use href="#i-book"></use></svg><span data-t="tabGuide"></span></button>
+      <button role="tab" class="tab" data-tab="settings" type="button"><svg class="i" aria-hidden="true"><use href="#i-sliders"></use></svg><span data-t="tabSettings"></span></button>
+    </nav>
+  </div>
+</div>
+
+<!-- Bestätigung -->
+<div id="confirm" class="overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="cfTitle">
+  <div class="dialog">
+    <h2 id="cfTitle"></h2>
+    <p id="cfText"></p>
+    <div class="row">
+      <button id="cfNo" class="btn secondary" type="button"></button>
+      <button id="cfYes" class="btn primary" type="button"></button>
+    </div>
   </div>
 </div>
 
 <!-- Belohnung: einzigartiges Feld -->
-<div id="reward" class="overlay hidden">
+<div id="reward" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="rwName">
+  <div class="rays" aria-hidden="true"></div>
   <div id="rwCard" class="rcard">
-    <div class="rhead" id="rwName"></div>
-    <div class="rinfo">
-      <span class="rtag">✨ Einzigartiges Feld</span>
-      <span class="badge gold" id="rwMult">×2</span>
-      <span class="badge" id="rwLikes">🌲</span>
+    <div class="rframe" aria-hidden="true"></div>
+    <div class="rhead">
+      <span class="rtag"><svg class="gi" aria-hidden="true"><use href="#g-perfect"></use></svg><span data-t="rwTag"></span></span>
+      <h2 id="rwName"></h2>
+      <span id="rwRarity" class="rarity"></span>
     </div>
     <canvas id="rwCanvas"></canvas>
+    <div class="rinfo">
+      <span class="badge gold" id="rwMult"></span>
+      <span class="badge" id="rwLikes"></span>
+      <span id="rwNew" class="chip new hidden"><svg class="i" aria-hidden="true"><use href="#i-sparkles"></use></svg><span data-t="rwNew"></span></span>
+    </div>
     <p id="rwDesc" class="rdesc"></p>
-    <button id="rwClaim" class="btn claim">🎁 Einsammeln</button>
+    <button id="rwClaim" class="btn primary wide" type="button"><svg class="gi" aria-hidden="true"><use href="#g-gift"></use></svg><span data-t="rwClaim"></span></button>
   </div>
 </div>
 
-<!-- Game Over -->
-<div id="gameover" class="overlay hidden">
-  <div class="card small">
-    <h2>⚡ Energie leer!</h2>
-    <p class="big-score">⭐ <span id="goScore">0</span></p>
-    <p id="goNew" class="newrec hidden">🎉 Neuer Rekord!</p>
-    <p>Rekord: <b id="goBest">0</b> · Teile gesetzt: <b id="goPlaced">0</b></p>
-    <button id="goAgain" class="btn wide gold">Nochmal (neues Land)</button>
-    <button id="goMenu" class="btn wide ghost">Menü</button>
+<!-- Spielende -->
+<div id="gameover" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="goTitle">
+  <div class="dialog go">
+    <svg class="gi hero" aria-hidden="true"><use href="#g-bolt0"></use></svg>
+    <h2 id="goTitle" data-t="goTitle"></h2>
+    <p class="muted" data-t="goSub"></p>
+    <div class="go-score"><svg class="gi big" aria-hidden="true"><use href="#g-star"></use></svg><span id="goScore" class="num">0</span></div>
+    <p id="goNew" class="chip new hidden"><svg class="gi" aria-hidden="true"><use href="#g-crown"></use></svg><span data-t="goNew"></span></p>
+    <div class="stats">
+      <div><b id="goPlaced" class="num">0</b><span data-t="goPlaced"></span></div>
+      <div><b id="goLand" class="num">0</b><span data-t="goLand"></span></div>
+      <div><b id="goBest" class="num">0</b><span data-t="goBest"></span></div>
+    </div>
+    <button id="goAgain" class="btn primary wide" type="button"><svg class="i" aria-hidden="true"><use href="#i-rotateCcw"></use></svg><span data-t="goAgain"></span></button>
+    <button id="goMenu" class="btn secondary wide" type="button"><svg class="i" aria-hidden="true"><use href="#i-home"></use></svg><span data-t="goMenu"></span></button>
   </div>
 </div>
 
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/main.js" onerror="window.__loadFail && window.__loadFail()"></script>
 </body>
 </html>

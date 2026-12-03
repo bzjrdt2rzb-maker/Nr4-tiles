@@ -1,0 +1,227 @@
+// Eigenes Symbol-System (keine Emoji).
+// - UI-Symbole: 24er-Raster, Strich 2px, runde Enden, currentColor (Stil angelehnt an Lucide)
+// - Spielsymbole: mehrschichtig (Verlauf, Facetten, Glanzlicht, Kontur)
+// - Landschafts-Glyphen: Ebenen, die sowohl als SVG als auch per Path2D im Canvas gezeichnet werden
+
+const UI = {
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  rotate: '<path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8"/><path d="M21 3v5h-5"/>',
+  rotateCcw: '<path d="M3 12a9 9 0 1 0 9-9 9.7 9.7 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  play: '<path d="M7 4.6v14.8a1 1 0 0 0 1.5.9l12.2-7.4a1 1 0 0 0 0-1.8L8.5 3.7A1 1 0 0 0 7 4.6Z"/>',
+  sliders: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M9 7h6"/>',
+  hexes: '<path d="M7.5 3 11 5v4l-3.5 2L4 9V5Z"/><path d="M16.5 3 20 5v4l-3.5 2L13 9V5Z"/><path d="M12 12.5l3.5 2v4l-3.5 2-3.5-2v-4Z"/>',
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v11h14V9"/><path d="M10 20v-6h4v6"/>',
+  volume: '<path d="M11 5 6 9H3v6h3l5 4Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>',
+  music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  vibrate: '<rect x="7" y="4" width="10" height="16" rx="2"/><path d="M3 9v6M21 9v6"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+  gamepad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.4L2 14.6A3 3 0 0 0 7.2 17L9 15h6l1.8 2a3 3 0 0 0 5.2-2.4l-.7-6.2A4 4 0 0 0 17.3 5Z"/>',
+  mouse: '<rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/>',
+  hand: '<path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10"/><path d="M12 10V4.5a1.5 1.5 0 0 1 3 0V10"/><path d="M15 10V6.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-.8a6 6 0 0 1-4.8-2.4L3.6 14.4a1.6 1.6 0 0 1 2.5-2L9 15v-4"/>',
+  lang: '<path d="M4 5h8M8 3v2M5.5 5c.8 3.5 3 6 6.5 7.5M10.5 5c-.8 3.5-3 6-6.5 7.5"/><path d="m13 21 4-9 4 9M14.5 17.5h5"/>',
+  access: '<circle cx="12" cy="4.5" r="1.6"/><path d="M5 8.5 12 10l7-1.5M12 10v4.5L9 21M12 14.5l3 6.5"/>',
+  cloud: '<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19.5 10 4 4 0 0 1 18 18Z"/><path d="m9.5 13 2 2 3.5-3.5"/>',
+  wifiOff: '<path d="M2 8.8a15 15 0 0 1 4.2-2.7M22 8.8A15 15 0 0 0 10.7 5M5 12.5a10 10 0 0 1 3.2-2.2M19 12.5a10 10 0 0 0-2.3-1.6M8.5 16a5 5 0 0 1 7 0M12 20h.01M3 3l18 18"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4.5M12 8h.01"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+  trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M17 5h2.5A1.5 1.5 0 0 1 21 6.5c0 2.2-1.8 4-4 4M7 5H4.5A1.5 1.5 0 0 0 3 6.5c0 2.2 1.8 4 4 4"/>',
+  infinity: '<path d="M12 12c-2-2.5-4-4-6-4a4 4 0 0 0 0 8c2 0 4-1.5 6-4Zm0 0c2 2.5 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.5-6 4Z"/>',
+  sparkles: '<path d="M11 3l1.8 4.7 4.7 1.8-4.7 1.8L11 16l-1.8-4.7-4.7-1.8 4.7-1.8Z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z"/>',
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
+  palette: '<circle cx="12" cy="12" r="9"/><circle cx="7.8" cy="10.5" r="1.1"/><circle cx="11" cy="7" r="1.1"/><circle cx="15.5" cy="8.2" r="1.1"/><path d="M12 21a2.5 2.5 0 0 1 0-5h2a3 3 0 0 0 3-3"/>',
+  text: '<path d="M4 7V5h10v2M9 5v14M7 19h4M14 13v-1h7v1M17.5 12v7M16 19h3"/>',
+  move: '<path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/>',
+  zoom: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m21 21-5.5-5.5M10.5 8v5M8 10.5h5"/>',
+  orbit: '<ellipse cx="12" cy="12" rx="9.5" ry="4.5"/><path d="M18.5 8.4 21 7.2l-.3 2.8"/><circle cx="12" cy="12" r="2"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/>',
+  shake: '<rect x="8" y="5" width="8" height="14" rx="2"/><path d="M4.5 8.5 3 12l1.5 3.5M19.5 8.5 21 12l-1.5 3.5"/>',
+  hex: '<path d="M12 2.5 20.2 7.2v9.6L12 21.5l-8.2-4.7V7.2Z"/>',
+  flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+};
+
+// ---------- mehrschichtige Spielsymbole ----------
+function starPath(cx, cy, R, r) {
+  const p = [];
+  for (let i = 0; i < 10; i++) {
+    const a = (-90 + i * 36) * Math.PI / 180, rr = i % 2 ? r : R;
+    p.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
+  }
+  return p;
+}
+const f = (n) => +n.toFixed(2);
+function starSymbol() {
+  const pts = starPath(12, 12.6, 10, 4.5);
+  const d = 'M' + pts.map(([x, y]) => `${f(x)} ${f(y)}`).join('L') + 'Z';
+  let facets = '';
+  for (let i = 0; i < 10; i++) {
+    const a = pts[i], b = pts[(i + 1) % 10];
+    const light = i % 2 === 0;
+    facets += `<path d="M12 12.6L${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}Z" fill="${light ? '#FFF1B8' : '#F59E0B'}" opacity="${light ? 0.55 : 0.45}"/>`;
+  }
+  return `<path d="${d}" fill="url(#gr-star)"/>${facets}<path d="${d}" fill="none" stroke="#9A4A00" stroke-width="1.3" stroke-linejoin="round"/><path d="M9.2 7.6 10.4 4.9" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity=".9"/>`;
+}
+
+const GAME = {
+  star: starSymbol(),
+  energy: '<path d="M13.6 1.8 4.6 13.6h6.2L9.6 22.2l9.6-12.6h-6.4Z" fill="url(#gr-energy)"/><path d="M13.6 1.8 10.8 13.6H4.6Z" fill="#E0FBFF" opacity=".45"/><path d="M13.6 1.8 4.6 13.6h6.2L9.6 22.2l9.6-12.6h-6.4Z" fill="none" stroke="#0B4F63" stroke-width="1.3" stroke-linejoin="round"/><path d="M11.6 5.6 8.8 9.4" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>',
+  gift: '<path d="M5 12h14v8.3a1.2 1.2 0 0 1-1.2 1.2H6.2A1.2 1.2 0 0 1 5 20.3Z" fill="url(#gr-gift)"/><path d="M12 12h7v8.3a1.2 1.2 0 0 1-1.2 1.2H12Z" fill="#7E22CE" opacity=".35"/><rect x="3.4" y="8" width="17.2" height="4.4" rx="1" fill="url(#gr-gift)"/><path d="M10.7 8h2.6v13.5h-2.6z" fill="url(#gr-ribbon)"/><path d="M12 8C10 3.8 6.4 4 6.4 6.2 6.4 8 12 8 12 8Zm0 0c2-4.2 5.6-4 5.6-1.8C17.6 8 12 8 12 8Z" fill="url(#gr-ribbon)" stroke="#9A4A00" stroke-width="1" stroke-linejoin="round"/><path d="M3.4 9a1 1 0 0 1 1-1h15.2a1 1 0 0 1 1 1v3.4H19v8a1.2 1.2 0 0 1-1.2 1.2H6.2A1.2 1.2 0 0 1 5 20.4v-8H3.4Z" fill="none" stroke="#5B1478" stroke-width="1.2" stroke-linejoin="round"/><path d="M5.2 9.6h3.6" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".85"/>',
+  blueprint: '<path d="M4 4.5h12.5L20 8v11.5H4Z" fill="url(#gr-blue)"/><path d="M16.5 4.5V8H20Z" fill="#BFDBFE"/><path d="M12 8.2l3 1.7v3.5L12 15l-3-1.6V9.9Z" fill="none" stroke="#E0F2FE" stroke-width="1.3"/><path d="M6.5 17.2h11" stroke="#E0F2FE" stroke-width="1.2" stroke-dasharray="1.6 1.4"/><path d="M4 4.5h12.5L20 8v11.5H4Z" fill="none" stroke="#1E3A8A" stroke-width="1.3" stroke-linejoin="round"/>',
+  joker: '<path d="M12 2.4 20.3 7.2v9.6L12 21.6l-8.3-4.8V7.2Z" fill="url(#gr-joker)"/><path d="M12 2.4v9.6l8.3-4.8Z" fill="#fff" opacity=".3"/><path d="M12 7.2l1.3 3.5 3.5 1.3-3.5 1.3-1.3 3.5-1.3-3.5-3.5-1.3 3.5-1.3Z" fill="#fff"/><path d="M12 2.4 20.3 7.2v9.6L12 21.6l-8.3-4.8V7.2Z" fill="none" stroke="#3B0764" stroke-width="1.2" stroke-linejoin="round"/>',
+  perfect: '<path d="M12 1.8l2.4 7.8 7.8 2.4-7.8 2.4L12 22.2l-2.4-7.8L1.8 12l7.8-2.4Z" fill="url(#gr-perfect)"/><path d="M12 1.8 14.4 9.6 12 12Z" fill="#fff" opacity=".7"/><path d="M12 1.8l2.4 7.8 7.8 2.4-7.8 2.4L12 22.2l-2.4-7.8L1.8 12l7.8-2.4Z" fill="none" stroke="#0E7490" stroke-width="1.1" stroke-linejoin="round"/>',
+  crown: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5Z" fill="url(#gr-star)"/><path d="M12 5l4.5 7L21 8l-2 11h-7Z" fill="#D97706" opacity=".35"/><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5Z" fill="none" stroke="#9A4A00" stroke-width="1.3" stroke-linejoin="round"/><circle cx="12" cy="14.5" r="1.6" fill="#F0ABFC" stroke="#9A4A00" stroke-width=".8"/>',
+  bolt0: '<path d="M13.6 1.8 4.6 13.6h6.2L9.6 22.2l9.6-12.6h-6.4Z" fill="#94A3B8"/><path d="M13.6 1.8 4.6 13.6h6.2L9.6 22.2l9.6-12.6h-6.4Z" fill="none" stroke="#334155" stroke-width="1.3" stroke-linejoin="round"/>',
+};
+
+const DEFS = `
+<linearGradient id="gr-star" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE580"/><stop offset=".55" stop-color="#FBBF24"/><stop offset="1" stop-color="#EA8A0C"/></linearGradient>
+<linearGradient id="gr-energy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A5F3FC"/><stop offset=".5" stop-color="#22D3EE"/><stop offset="1" stop-color="#0891B2"/></linearGradient>
+<linearGradient id="gr-gift" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F5A3FF"/><stop offset="1" stop-color="#B42AD9"/></linearGradient>
+<linearGradient id="gr-ribbon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE580"/><stop offset="1" stop-color="#F59E0B"/></linearGradient>
+<linearGradient id="gr-blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60A5FA"/><stop offset="1" stop-color="#1D4ED8"/></linearGradient>
+<linearGradient id="gr-joker" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FB7185"/><stop offset=".3" stop-color="#FBBF24"/><stop offset=".55" stop-color="#34D399"/><stop offset=".8" stop-color="#60A5FA"/><stop offset="1" stop-color="#A78BFA"/></linearGradient>
+<linearGradient id="gr-perfect" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ECFEFF"/><stop offset=".6" stop-color="#67E8F9"/><stop offset="1" stop-color="#22D3EE"/></linearGradient>`;
+
+// ---------- Landschafts-Glyphen ----------
+// Ebene: { d, tone: 'base'|'light'|'dark'|'hi', w?: Strichbreite (dann Linie statt Fläche) }
+function snowflakeLayers() {
+  let main = '', ticks = '';
+  for (let i = 0; i < 6; i++) {
+    const a = (i * 60 - 90) * Math.PI / 180;
+    const ex = 12 + Math.cos(a) * 9.2, ey = 12 + Math.sin(a) * 9.2;
+    main += `M12 12L${f(ex)} ${f(ey)}`;
+    for (const [dist, len] of [[5.2, 2.6], [7.6, 1.8]]) {
+      const bx = 12 + Math.cos(a) * dist, by = 12 + Math.sin(a) * dist;
+      for (const s of [-1, 1]) {
+        const ta = a + s * 0.85;
+        ticks += `M${f(bx)} ${f(by)}L${f(bx + Math.cos(ta) * len)} ${f(by + Math.sin(ta) * len)}`;
+      }
+    }
+  }
+  return [
+    { d: main + ticks, tone: 'dark', w: 3.4 },
+    { d: main + ticks, tone: 'base', w: 2 },
+    { d: 'M12 9.2l2.4 1.4v2.8L12 14.8l-2.4-1.4v-2.8Z', tone: 'light' },
+  ];
+}
+
+export const GLYPHS = {
+  snowflake: snowflakeLayers(),
+  pine: [
+    { d: 'M10.4 18.5h3.2v3.5h-3.2z', tone: 'dark' },
+    { d: 'M12 1.8 6.6 8.6h2.7L5.6 13.6h3.2L4.6 19.2h14.8l-4.2-5.6h3.2l-3.7-5h2.7Z', tone: 'base' },
+    { d: 'M12 1.8 17.4 8.6h-2.7l3.7 5h-3.2l4.2 5.6H12Z', tone: 'dark' },
+    { d: 'M12 1.8 9.4 5.1', tone: 'hi', w: 1.4 },
+  ],
+  house: [
+    { d: 'M4.5 11 12 4.6l7.5 6.4v9.2a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1Z', tone: 'base' },
+    { d: 'M12 4.6l7.5 6.4v9.2a1 1 0 0 1-1 1H12Z', tone: 'dark' },
+    { d: 'M2.6 11.6 12 3.4l9.4 8.2', tone: 'light', w: 2.4 },
+    { d: 'M10 21.2v-4.6a2 2 0 0 1 4 0v4.6Z', tone: 'shade' },
+    { d: 'M15.4 12.4h2.2v2.2h-2.2z', tone: 'glow' },
+    { d: 'M6.4 12.4h2.2v2.2H6.4z', tone: 'glow' },
+  ],
+  drop: [
+    { d: 'M12 2.4c3.6 4.7 6.6 8.4 6.6 12A6.6 6.6 0 0 1 5.4 14.4c0-3.6 3-7.3 6.6-12Z', tone: 'base' },
+    { d: 'M12 2.4c3.6 4.7 6.6 8.4 6.6 12A6.6 6.6 0 0 1 12 21Z', tone: 'dark' },
+    { d: 'M8.6 13.8a3.6 3.6 0 0 0 2.2 3.4', tone: 'hi', w: 1.6 },
+  ],
+  mountain: [
+    { d: 'M1.6 20.6 9 7.2l3.7 6.2L15.6 9l6.8 11.6Z', tone: 'base' },
+    { d: 'M9 7.2 13.8 20.6H9Z', tone: 'dark' },
+    { d: 'M15.6 9l6.8 11.6h-5.2Z', tone: 'dark' },
+    { d: 'M9 7.2l2.2 3.7-1.3-.6-1.4 1.2-1.3-1.1-1.1.5Z', tone: 'hi' },
+  ],
+};
+
+function mixHex(a, b, t) {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const c = [16, 8, 0].map((s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t));
+  return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+export function toneColor(ink, tone) {
+  switch (tone) {
+    case 'light': return mixHex(ink, '#ffffff', 0.4);
+    case 'dark': return mixHex(ink, '#0b1530', 0.22);
+    case 'shade': return mixHex(ink, '#0b1530', 0.55);
+    case 'hi': return '#ffffff';
+    case 'glow': return '#FFD45E';
+    default: return ink;
+  }
+}
+
+function glyphSvg(name, ink) {
+  return (GLYPHS[name] || []).map((l) => {
+    const c = toneColor(ink, l.tone);
+    return l.w
+      ? `<path d="${l.d}" fill="none" stroke="${c}" stroke-width="${l.w}" stroke-linecap="round" stroke-linejoin="round"/>`
+      : `<path d="${l.d}" fill="${c}"/>`;
+  }).join('');
+}
+
+// Canvas: Glyphe zentriert bei (x, y) in Größe size (Pixel)
+const pathCache = new Map();
+const p2d = (d) => { if (!pathCache.has(d)) pathCache.set(d, new Path2D(d)); return pathCache.get(d); };
+export function drawGlyph(ctx, name, x, y, size, ink, shadow = true) {
+  const layers = GLYPHS[name];
+  if (!layers) return;
+  ctx.save();
+  ctx.translate(x - size / 2, y - size / 2);
+  ctx.scale(size / 24, size / 24);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (shadow) { ctx.shadowColor = 'rgba(10,20,50,.35)'; ctx.shadowBlur = 2.5; ctx.shadowOffsetY = 1; }
+  layers.forEach((l, i) => {
+    if (i > 0) ctx.shadowColor = 'transparent';
+    const c = toneColor(ink, l.tone);
+    if (l.w) { ctx.strokeStyle = c; ctx.lineWidth = l.w; ctx.stroke(p2d(l.d)); } else { ctx.fillStyle = c; ctx.fill(p2d(l.d)); }
+  });
+  ctx.restore();
+}
+
+// Spiel-Symbol im Canvas (über ein Bild aus dem SVG)
+const imgCache = new Map();
+export function gameIconImage(name) {
+  if (imgCache.has(name)) return imgCache.get(name);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs>${DEFS}</defs>${GAME[name]}</svg>`;
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  imgCache.set(name, img);
+  return img;
+}
+
+// ---------- Sprite ins Dokument ----------
+let spriteEl = null;
+export function mountIcons() {
+  if (spriteEl) return;
+  const sym = (id, body, ui) => `<symbol id="${id}" viewBox="0 0 24 24"${ui ? ' fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"' : ''}>${body}</symbol>`;
+  const html = `<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><defs>${DEFS}</defs>`
+    + Object.entries(UI).map(([k, v]) => sym('i-' + k, v, true)).join('')
+    + Object.entries(GAME).map(([k, v]) => sym('g-' + k, v, false)).join('')
+    + '<g id="terrainSyms"></g></svg>';
+  const wrap = document.createElement('div');
+  wrap.innerHTML = html;
+  spriteEl = wrap.firstChild;
+  document.body.prepend(spriteEl);
+}
+
+// Glyphen der Feldarten eines Landes als Symbole t-<typ>
+export function mountTerrainIcons(theme) {
+  mountIcons();
+  const g = spriteEl.querySelector('#terrainSyms');
+  g.innerHTML = Object.entries(theme.terrains)
+    .map(([k, t]) => `<symbol id="t-${k}" viewBox="0 0 24 24">${glyphSvg(t.glyph, t.ink)}</symbol>`).join('')
+    + `<symbol id="t-theme" viewBox="0 0 24 24">${glyphSvg(theme.glyph, theme.ink || '#ffffff')}</symbol>`;
+  // Symbole in <g> werden nicht von <use> gefunden, wenn sie nicht direkt im <svg> stehen -> verschieben
+  for (const s of [...g.children]) { const old = spriteEl.querySelector(':scope > #' + s.id); if (old) old.remove(); spriteEl.appendChild(s); }
+}
+
+export const ic = (name, cls = '') => `<svg class="i ${cls}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
+export const gi = (name, cls = '') => `<svg class="gi ${cls}" aria-hidden="true" focusable="false"><use href="#g-${name}"></use></svg>`;
+export const ti = (type, cls = '') => `<svg class="ti ${cls}" aria-hidden="true" focusable="false"><use href="#t-${type}"></use></svg>`;
