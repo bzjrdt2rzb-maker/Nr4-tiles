@@ -1,8 +1,8 @@
 // Offline-Unterstützung: erst Netz (immer aktuell), sonst Zwischenspeicher
-const CACHE = 'hexwelt-v5';
+const CACHE = 'hexwelt-v6';
 const CORE = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'src/main.js', 'src/hex.js', 'src/geo.js', 'src/ui.js', 'src/icons.js', 'src/settings.js', 'src/i18n.js', 'src/audio.js',
-  'src/render.js', 'src/fx.js', 'src/thumbs.js', 'src/screens.js', 'src/terrain.js', 'src/themes/index.js', 'src/themes/skandinavien.js'];
+  'src/render.js', 'src/fx.js', 'src/thumbs.js', 'src/screens.js', 'src/terrain.js', 'src/detail.js', 'src/grass.js', 'src/themes/index.js', 'src/themes/skandinavien.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));

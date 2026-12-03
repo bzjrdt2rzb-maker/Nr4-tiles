@@ -3,14 +3,58 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { edgeAngle } from './hex.js';
+import { patchTerrain, patchDeco, detailUniforms } from './detail.js';
 
-function prep(g) {
+// smooth: weiche Normalen (runde Körper), sonst eine Normale je Dreieck (Facetten)
+function prep(g, smooth = false) {
+  g.deleteAttribute('uv');
+  g.deleteAttribute('normal');
+  if (smooth) {
+    const m = mergeVertices(g, 1e-4);
+    m.computeVertexNormals();
+    const ng = m.index ? m.toNonIndexed() : m;
+    return ng;
+  }
   const ng = g.index ? g.toNonIndexed() : g;
-  ng.deleteAttribute('uv');
-  ng.deleteAttribute('normal');
   ng.computeVertexNormals();
   return ng;
+}
+
+// feste Zufallszahl je Ort (für Verformungen)
+const h3 = (x, y, z) => { const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); };
+// Kugel mit Beulen: Blätterwerk (weich) und Felsbrocken (kantig)
+function lumpy(detail, amp, freq, seed) {
+  const g = new THREE.IcosahedronGeometry(0.5, detail);
+  const m = mergeVertices(g, 1e-4);
+  const p = m.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const n = v.clone().normalize();
+    const k = 1 + amp * (Math.sin(n.x * freq + seed) * Math.sin(n.y * freq * 1.3 + seed * 2) * Math.sin(n.z * freq * 0.9 + seed * 3) + (h3(n.x, n.y, n.z + seed) - 0.5) * 0.6);
+    v.multiplyScalar(k);
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  return m;
+}
+// Nadelbaum-Etage: Kegel mit gezacktem, leicht hängendem Rand (Zweigspitzen) und eingezogener Unterseite
+function pineLayerGeometry(seg) {
+  const pos = [0, 1, 0, 0, 0.16, 0], idx = [];
+  const n = seg * 2;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, tip = i % 2 === 0;
+    const r = (tip ? 0.5 : 0.37) * (0.92 + 0.16 * h3(i, seg, 1));
+    pos.push(Math.cos(a) * r, tip ? 0 : 0.09, Math.sin(a) * r);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = 2 + i, b = 2 + ((i + 1) % n);
+    idx.push(0, b, a, 1, a, b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
 }
 
 // Quader mit angefasten Kanten (Fase c im Einheitsmaß)
@@ -29,18 +73,31 @@ function bevelCylinder(seg, c = 0.07) {
 }
 
 // Grundformen, alle mit Boden bei y = 0 (außer Kugeln/Steine: zentriert)
+// DETAIL 0: Low-Poly mit Facetten · 1: mehr Segmente, weiche Rundungen, Beulen (Grafikstufen Hoch/Ultra)
 const P = {};
+let DETAIL = 0;
+export const geoDetail = () => DETAIL;
+export function setGeoDetail(d) {
+  if (d === DETAIL && P.box) return false;
+  DETAIL = d;
+  for (const k of Object.keys(P)) { P[k].dispose(); delete P[k]; }
+  initPrims();
+  return true;
+}
 function initPrims() {
   if (P.box) return;
+  const hi = DETAIL > 0;
   P.box = prep(chamferBoxGeometry(0.09).translate(0, 0.5, 0));
-  P.cyl6 = prep(bevelCylinder(6));
-  P.cyl8 = prep(bevelCylinder(10));
+  P.cyl6 = prep(bevelCylinder(hi ? 12 : 6), hi);
+  P.cyl8 = prep(bevelCylinder(hi ? 24 : 10), hi);
   P.cone4 = prep(new THREE.ConeGeometry(0.5, 1, 4).translate(0, 0.5, 0));
   P.cone5 = prep(new THREE.ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0));
-  P.cone6 = prep(new THREE.ConeGeometry(0.5, 1, 6).translate(0, 0.5, 0));
-  P.cone8 = prep(new THREE.ConeGeometry(0.5, 1, 10).translate(0, 0.5, 0));
-  P.sphere = prep(new THREE.IcosahedronGeometry(0.5, 1));
-  P.rock = prep(new THREE.DodecahedronGeometry(0.5, 0));
+  P.cone6 = prep(new THREE.ConeGeometry(0.5, 1, hi ? 12 : 6).translate(0, 0.5, 0), hi);
+  P.cone8 = prep(new THREE.ConeGeometry(0.5, 1, hi ? 24 : 10).translate(0, 0.5, 0), hi);
+  P.sphere = prep(new THREE.IcosahedronGeometry(0.5, hi ? 2 : 1), hi);
+  P.rock = hi ? prep(lumpy(1, 0.22, 4.1, 1.7)) : prep(new THREE.DodecahedronGeometry(0.5, 0));
+  P.leaves = hi ? prep(lumpy(2, 0.2, 7.3, 0.4), true) : P.sphere;
+  P.pineLayer = hi ? prep(pineLayerGeometry(9), true) : P.cone6;
   const roof = new THREE.CylinderGeometry(1, 1, 1, 3);
   roof.rotateX(-Math.PI / 2);
   roof.translate(0, 0.5, 0);
@@ -59,11 +116,21 @@ const _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color()
 // kleine, feste Farbvariation je Position (sieht nach Undo/Laden gleich aus)
 const jitter = (x, y, z) => { const h = Math.sin(x * 12.9898 + y * 37.719 + z * 78.233) * 43758.5453; return h - Math.floor(h); };
 
+const _lc = new THREE.Color();
+const leafyCache = new Map();
+function isLeafy(color) {
+  let v = leafyCache.get(color);
+  if (v === undefined) { _lc.set(color); v = _lc.g > _lc.r * 1.05 && _lc.g > _lc.b * 1.15; leafyCache.set(color, v); }
+  return v;
+}
+
 export class Builder {
   constructor() { initPrims(); this.parts = []; }
 
   // add(form, farbe, x, y, z, sx, sy, sz, ry, rx, rz)
   add(name, color, x, y, z, sx, sy = sx, sz = sx, ry = 0, rx = 0, rz = 0) {
+    // grüne Kugeln sind Baumkronen und Büsche: in hoher Detailstufe als Blätterwerk mit Beulen
+    if (name === 'sphere' && DETAIL && isLeafy(color)) name = 'leaves';
     const g = P[name].clone();
     _e.set(rx, ry, rz);
     _q.setFromEuler(_e);
@@ -95,11 +162,13 @@ export class Builder {
   }
 }
 
-// Standard-Material, das Rauheit/Metall/Leuchten aus den Eckpunkten liest
-export function surfaceMaterial(opts = {}, emiUniform = { value: 3 }) {
+// Standard-Material, das Rauheit/Metall/Leuchten aus den Eckpunkten liest.
+// kind 'terrain' | 'deco': welcher Detail-Shader (detail.js) in den Stufen Hoch/Ultra dazukommt
+export function surfaceMaterial(opts = {}, emiUniform = { value: 3 }, kind = 'deco') {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, ...opts });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uEmi = emiUniform;
+    sh.uniforms.uNoise = detailUniforms.uNoise;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 aSurf;\nvarying vec3 vSurf;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;');
@@ -115,9 +184,20 @@ export function surfaceMaterial(opts = {}, emiUniform = { value: 3 }) {
         #else
           gl_FragColor.a = 1.0 + vSurf.z;
         #endif`);
+    if (kind === 'terrain') patchTerrain(sh); else patchDeco(sh);
   };
-  m.customProgramCacheKey = () => 'surf';
+  m.customProgramCacheKey = () => 'surf-' + kind;
   return m;
+}
+// Detail-Shader an- oder ausschalten (baut die Shader neu)
+export function setMaterialDetail(mats, on) {
+  for (const m of mats) {
+    const has = 'DETAIL' in (m.defines || {});
+    if (has === on) continue;
+    m.defines = { ...(m.defines || {}) };
+    if (on) m.defines.DETAIL = ''; else delete m.defines.DETAIL;
+    m.needsUpdate = true;
+  }
 }
 
 // Deterministischer Zufall (damit Deko nach Undo/Laden gleich aussieht)
@@ -154,8 +234,18 @@ export function segment(b, ax, az, bx, bz, y, thick, h, color) {
 
 export function pine(b, x, y, z, s, rng, greens = ['#2e7d4f', '#3a9460', '#276b45', '#348a57'], snow = '#f5faff') {
   const g1 = pick(rng, greens), g2 = pick(rng, greens);
+  const turn = rng() * 3;
+  if (DETAIL) {
+    rng(); // gleich viele Zufallszahlen wie unten: die übrige Deko bleibt in allen Stufen gleich
+    // vier Etagen mit Zweigspitzen, nach oben schmaler; Stamm schaut unten heraus
+    b.add('cyl6', '#5e4330', x, y, z, 0.085 * s, 0.34 * s, 0.085 * s);
+    const L = [[0.12, 0.8, 0.42, g1], [0.32, 0.64, 0.36, g2], [0.5, 0.47, 0.3, g1], [0.66, 0.3, 0.26, g2]];
+    L.forEach(([ly, w, hgt, c], i) => b.add('pineLayer', c, x, y + ly * s, z, w * s, hgt * s, w * s, turn + i * 0.9));
+    if (snow) b.add('cone6', snow, x, y + 0.74 * s, z, 0.2 * s, 0.2 * s, 0.2 * s);
+    return;
+  }
   b.add('cyl6', '#6b4a33', x, y, z, 0.1 * s, 0.2 * s, 0.1 * s);
-  b.add('cone6', g1, x, y + 0.12 * s, z, 0.75 * s, 0.6 * s, 0.75 * s, rng() * 3);
+  b.add('cone6', g1, x, y + 0.12 * s, z, 0.75 * s, 0.6 * s, 0.75 * s, turn);
   b.add('cone6', g2, x, y + 0.42 * s, z, 0.55 * s, 0.5 * s, 0.55 * s, rng() * 3);
   if (snow) b.add('cone6', snow, x, y + 0.7 * s, z, 0.27 * s, 0.25 * s, 0.27 * s);
 }
@@ -191,17 +281,18 @@ export function wedgeCorners(i, R = 1) {
 }
 
 export function hexBaseGeometry(sides, info, R = 1) {
-  const pos = [], col = [], srf = [];
+  const pos = [], col = [], srf = [], det = [];
   const top = new THREE.Color(), mid = new THREE.Color(), side = new THREE.Color(), low = new THREE.Color(), bev = new THREE.Color();
   const B = 0.07;                 // Fase an der Oberkante
   const k = (R - B) / R;
-  let S = [0.85, 0, 0];
-  const push = (p, c) => { pos.push(p[0], p[1], p[2]); col.push(c.r, c.g, c.b); srf.push(S[0], S[1], S[2]); };
+  let S = [0.85, 0, 0], D = [0, 0, 0, 0];
+  const push = (p, c) => { pos.push(p[0], p[1], p[2]); col.push(c.r, c.g, c.b); srf.push(S[0], S[1], S[2]); det.push(D[0], D[1], D[2], D[3]); };
   const tri = (a, b, c, ca, cb = ca, cc = ca) => { push(a, ca); push(b, cb); push(c, cc); };
   const hs = sides.map((sd) => info(sd).h);
   for (let i = 0; i < 6; i++) {
     const t = info(sides[i]);
     S = [t.rough ?? 0.85, 0, 0];
+    D = t.det || [0, 0, 0, 0];
     top.set(t.top); mid.copy(top).multiplyScalar(1.04);
     side.set(t.side); low.copy(side).multiplyScalar(0.62);
     bev.copy(top).lerp(side, 0.35);
@@ -229,6 +320,7 @@ export function hexBaseGeometry(sides, info, R = 1) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('aSurf', new THREE.Float32BufferAttribute(srf, 3));
+  g.setAttribute('aDet', new THREE.Float32BufferAttribute(det, 4));
   g.computeVertexNormals();
   return g;
 }

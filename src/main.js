@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { key, parseKey, hexToWorld, worldToHex, rotate, neighbors, DIRS, edgeAngle, rotateSides } from './hex.js';
-import { Builder, mulberry32, hexBaseGeometry, wedgeSampler, surfaceMaterial, setSurfaceHints, chamferBoxGeometry } from './geo.js';
+import { Builder, mulberry32, hexBaseGeometry, wedgeSampler, surfaceMaterial, setSurfaceHints, chamferBoxGeometry, setGeoDetail, setMaterialDetail } from './geo.js';
+import { noiseTexture, detailUniforms, waterMaterial, grassMaterial } from './detail.js';
+import { grassGeometry } from './grass.js';
 import { THEMES, getTheme, pickRandomTheme } from './themes/index.js';
 import { drawPiece } from './ui.js';
 import { mountIcons, mountTerrainIcons, drawGlyph, ic, gi, ti } from './icons.js';
@@ -33,8 +35,11 @@ const { renderer, scene, camera } = gfx;
 const dom = renderer.domElement;
 const fx = createFx(scene, camera, renderer);
 const emiUniform = { value: 3.2 };
-const decoMat = surfaceMaterial({ flatShading: true, envMapIntensity: 0.9 }, emiUniform);
-const baseMat = surfaceMaterial({ side: THREE.DoubleSide, envMapIntensity: 0.9 }, emiUniform);
+const decoMat = surfaceMaterial({ envMapIntensity: 0.9 }, emiUniform, 'deco');
+const baseMat = surfaceMaterial({ side: THREE.DoubleSide, envMapIntensity: 0.9 }, emiUniform, 'terrain');
+detailUniforms.uNoise.value = noiseTexture(renderer);
+const grassMat = grassMaterial();
+let waterMat = null;
 const world = new THREE.Group();
 scene.add(world);
 
@@ -45,6 +50,21 @@ function applyQuality() {
   gfx.setTier(resolvedTier());
   fx.setAmount(gfx.tier.fx * (settings.reduceMotion ? 0.5 : 1));
   if (T) rebuildAmbient();
+  applyDetail();
+}
+// Hoch/Ultra: realistische Oberflächen, feinere Modelle, Seegrund mit Wasserfläche, Gras
+let grassNow = 0;
+function applyDetail() {
+  const tr = gfx.tier;
+  setMaterialDetail([baseMat, decoMat], tr.detail > 0);
+  baseMat.envMapIntensity = decoMat.envMapIntensity = tr.detail > 0 ? 0.75 : 0.9;
+  let changed = setGeoDetail(tr.detail);
+  if (terrain) changed = terrain.setDetail({ n: tr.n, water: tr.water }) || changed;
+  if (changed || grassNow !== tr.grass) {
+    grassNow = tr.grass;
+    if (G) rebuildAll();
+    thumbs?.clear();
+  }
 }
 function rebuildAmbient() {
   if (ambient) ambient.dispose();
@@ -132,7 +152,13 @@ function typeInfo(type) {
   if (type === 'rainbow') return { h: LAND_H, top: '#ffffff', side: '#e0e0e0', rough: 0.3 };
   if (type === 'slot') return { h: LAND_H, top: T.slotColor, side: T.frameColor };
   const tt = T.terrains[type];
-  return { h: tt.height ?? LAND_H, top: tt.color, side: tt.side, rough: tt.rough };
+  return { h: tt.height ?? LAND_H, top: tt.color, side: tt.side, rough: tt.rough, det: detOf(type) };
+}
+// Oberfläche für den Detail-Shader: Anteile [Gras, Fels, Sand, Schnee], Rest = Erde
+const SURFACE_DET = { grass: [1, 0, 0, 0], moss: [0.55, 0, 0, 0], rock: [0, 1, 0, 0], sand: [0, 0, 1, 0], snow: [0, 0, 0, 1], dirt: [0, 0, 0, 0], meadow: [0.85, 0, 0, 0] };
+function detOf(type) {
+  if (type === 'unique') return SURFACE_DET[T.uniqueBase?.surface || 'meadow'];
+  return SURFACE_DET[T.terrains[type]?.surface] || SURFACE_DET.dirt;
 }
 function baseGeometry(sides) {
   const k = sides.join('|');
@@ -151,7 +177,11 @@ function applyTheme(theme) {
     info: typeInfo,
     land: LAND_H, water: heightOf(waterT()), waterType: waterT(), rockType: rockT(),
     relief: theme.relief, shore: theme.shore || '#bcae8c',
+    detOf,
   });
+  terrain.setDetail({ n: gfx.tier.n, water: gfx.tier.water });
+  waterMat?.dispose();
+  waterMat = waterMaterial(theme.terrains[waterT()]?.color || '#3d79b0');
   gfx.applySky(theme.sky);
   mountTerrainIcons(theme);
   for (const g of baseGeoCache.values()) g.dispose();
@@ -485,6 +515,26 @@ function makeCellVisual(cell) {
   base.receiveShadow = true;
   base.castShadow = true;
   g.add(base);
+  // Hoch/Ultra: Wasserfläche über dem Seegrund und Grasbüschel
+  const wg = base.geometry.userData.water;
+  if (wg) {
+    const w = new THREE.Mesh(wg, waterMat);
+    w.receiveShadow = true;
+    w.userData.ownGeo = true;
+    w.userData.noAO = true;
+    g.add(w);
+  }
+  const gt = base.geometry.userData.grass;
+  if (gt && grassNow > 0) {
+    const gg = grassGeometry(gt, grassNow, cell.seed ^ 0x5bd1e995);
+    if (gg) {
+      const gm = new THREE.Mesh(gg, grassMat);
+      gm.receiveShadow = true;
+      gm.userData.ownGeo = true;
+      gm.userData.noAO = true;   // dünne Halme: sonst schwarze Sprenkel in der Umgebungsverdeckung
+      g.add(gm);
+    }
+  }
   const b = new Builder();
   buildCellDeco(b, cell);
   const geo = b.build();
@@ -2025,6 +2075,9 @@ renderer.setAnimationLoop(() => {
   updateAnims(gdt);
   fx.update(gdt);
   if (ambient) ambient.update(dt, rig.target, Math.max(1, rig.dist / 22));
+  detailUniforms.uTime.value += dt * (settings.reduceMotion ? 0.3 : 1);
+  // weit draußen sind Halme kleiner als ein Pixel: ausblenden spart Leistung und verhindert Flimmern
+  grassMat.visible = rig.dist < 42;
   if (card3d && card3d.obj && !$('reward').classList.contains('hidden')) {
     card3d.obj.rotation.y += dt * 0.6;
     card3d.r.render(card3d.sc, card3d.cam);
@@ -2099,4 +2152,5 @@ window.hexwelt = {
   bestRotation: (q, r) => (G ? bestRotation(G.queue[0], q, r, G.rot) : null),
   score: (q, r, rot) => (G ? scorePlacement(G.queue[0], q, r, rot) : null),
   thumbs: () => thumbs,
+  terrain: () => terrain,
 };

@@ -40,19 +40,25 @@ Alle Tasten lassen sich in den Optionen neu belegen.
 In Menüs: Pfeiltasten oder Steuerkreuz bewegen den Fokus, Enter oder A bestätigt, Esc oder B geht zurück, LB/RB wechseln die Reiter.
 
 ## Optionen
-- **Grafik:** Automatisch, Niedrig, Mittel, Hoch, Ultra. Hoch und Ultra schalten Leuchten (Bloom nur auf leuchtenden Flächen wie Fenstern und Feuer) und auf Ultra Umgebungsverdeckung (GTAO) zu. „Automatisch“ senkt die Stufe, wenn das Spiel ruckelt. Optional FPS-Anzeige.
+- **Grafik:** Automatisch, Niedrig, Mittel, Hoch, Ultra. Niedrig und Mittel bleiben schlicht (Low-Poly, schnell auf Handys). Hoch und Ultra sind auf Realismus ausgelegt:
+  - Gelände mit feinerem Netz (12 bzw. 16 Unterteilungen), weicher Schattierung und prozeduralen Oberflächen: Gras mit trockenen und satten Stellen, Fels mit Graten und Flechten (dreiachsig projiziert), Sand und Kies am Ufer, Erde und Kiesel im Dorf, Schnee.
+  - Echtes Wasser: eigene Wasserfläche über einem Seegrund, Farbe nach Tiefe, bewegte Wellen, Spiegelung des Himmels, Sonnenglitzern und Schaum am Ufer.
+  - Grashalme, die sich im Wind wiegen (Ultra: doppelt so dicht), Nadelbäume mit Zweig-Etagen, Laubkronen mit Beulen, runde Stämme, unregelmäßige Felsen, Holzverschalung an Hauswänden.
+  - Kräftigeres Sonnenlicht, Umgebungsverdeckung (Hoch: halbe, Ultra: volle Auflösung), Leuchten nur auf leuchtenden Flächen (Fenster, Feuer), Himmel mit Horizont in Blickrichtung.
+  „Automatisch“ senkt die Stufe, wenn das Spiel ruckelt. Optional FPS-Anzeige.
 - **Ton:** Gesamt, Musik und Effekte getrennt. Musik und Effekte werden im Browser erzeugt (keine Audiodateien).
 - **Barrierefreiheit:** Bewegung reduzieren, Bildschirmwackeln aus, hoher Kontrast, Modus für Farbsehschwäche (Blau/Orange statt Grün/Rot), Größe der Bedienelemente 80–150 %, Vibration.
 - **Sprache:** Deutsch oder Englisch.
 
 ## Technik
 - `src/render.js` – Renderer, Licht, Himmel als Umgebungslicht, Wolkenmeer, Qualitätsstufen und Nachbearbeitung.
-- `src/terrain.js` – Gelände als Höhenfeld: runde Ufer (geglättete Wassermaske), Gebirge aus dem Abstand zum Flachland, nahtlose Kanten zwischen Nachbarfeldern.
-- `src/geo.js` – Low-Poly-Baukasten: viele Teile werden zu einem Mesh verschmolzen; Rauheit, Metall und Leuchten stehen pro Eckpunkt.
+- `src/terrain.js` – Gelände als Höhenfeld: runde Ufer (geglättete Wassermaske), Gebirge aus dem Abstand zum Flachland, nahtlose Kanten zwischen Nachbarfeldern. In Hoch/Ultra: feineres Netz, Seegrund mit Wasserfläche, Grate im Gebirge, weiche Normalen.
+- `src/detail.js` – realistische Oberflächen (Hoch/Ultra): kachelbare Rausch-Textur im Browser erzeugt, Shader-Bausteine für Gelände, Modelle, Wasser und Gras. `src/grass.js` – Grasbüschel auf den Wiesen.
+- `src/geo.js` – Modell-Baukasten: viele Teile werden zu einem Mesh verschmolzen; Rauheit, Metall und Leuchten stehen pro Eckpunkt. Zwei Detailstufen der Grundformen (Low-Poly bzw. mehr Segmente, weiche Rundungen, Blätterwerk).
 - `src/icons.js` – eigenes SVG-Symbolsystem (Bedienung, Spielsymbole, Landschaftssymbole). Keine Emoji.
 - `src/fx.js` – Partikel (Staub, Funken, Ringe, Konfetti). `src/audio.js` – Klänge, Musik, Vibration.
 - `src/screens.js` – Menü mit Spielen, Sammlung, Anleitung und Optionen. `src/i18n.js` – Texte. `src/settings.js` – Einstellungen und Tastenbelegung.
 - `sw.js` – Offline-Zwischenspeicher (erst Netz, sonst Speicher).
 
 ## Neues Land hinzufügen
-`src/themes/skandinavien.js` als Vorlage kopieren (Terrains mit Farben, Symbol und `deco(b, ctx)`, `edgeDeco` für Verbindungen, `clusterNames`, Speziallandschaften mit Bauplan und `build`-Funktion, `sky`, `surfaces`, englische Namen unter `en`) und in `src/themes/index.js` in `THEMES` eintragen. Optional: `waterType`/`mountainType` (welche Feldarten tiefer liegen bzw. zum Gebirge werden), `relief` und `shore` (Farben für Gebirge und Ufer), `legacy` (alte Kennungen, damit frühere Spielstände weiterlaufen).
+`src/themes/skandinavien.js` als Vorlage kopieren (Terrains mit Farben, Symbol und `deco(b, ctx)`, `edgeDeco` für Verbindungen, `clusterNames`, Speziallandschaften mit Bauplan und `build`-Funktion, `sky`, `surfaces`, englische Namen unter `en`) und in `src/themes/index.js` in `THEMES` eintragen. Optional: `waterType`/`mountainType` (welche Feldarten tiefer liegen bzw. zum Gebirge werden), `relief` und `shore` (Farben für Gebirge und Ufer), `surface` je Feldart (`grass`, `moss`, `rock`, `sand`, `snow`, `dirt` – Oberfläche in Hoch/Ultra, Gras wächst auf `grass` und `moss`), `legacy` (alte Kennungen, damit frühere Spielstände weiterlaufen).

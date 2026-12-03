@@ -1167,8 +1167,8 @@ function summerAir(scene, opts = {}) {
   const amount = opts.amount ?? 1;
   const tex = moteTexture();
   const layers = [
-    { n: Math.round(140 * amount), W: 40, H: 3.5, size: 0.045, speed: [-0.03, 0.08], sway: 0.35, opacity: 0.75, color: '#fff4c8' },
-    { n: Math.round(24 * amount), W: 26, H: 3, size: 0.075, speed: [-0.03, 0.06], sway: 0.5, opacity: 0.45, color: '#ffffff' },
+    { n: Math.round(140 * amount), W: 40, H: 1.6, size: 0.022, speed: [-0.03, 0.08], sway: 0.35, opacity: 0.6, color: '#fff4c8' },
+    { n: Math.round(24 * amount), W: 26, H: 1.2, size: 0.032, speed: [-0.03, 0.06], sway: 0.5, opacity: 0.35, color: '#ffffff' },
   ].filter((l) => l.n > 0);
   const objs = layers.map((L) => {
     const pos = new Float32Array(L.n * 3), speed = new Float32Array(L.n);
@@ -1357,12 +1357,12 @@ export default {
     uniques: { icefishing: 'boathouse', igloos: 'skihut' },
   },
   terrains: {
-    meadow: { name: 'Wiese', glyph: 'flower', ink: '#FFFFFF', rough: 0.95, color: '#9cc46a', side: '#6e5a40', ui: '#6fa83a', weight: 22, deco: decoMeadow },
-    forest: { name: 'Wald', glyph: 'pine', ink: '#ECFFF1', rough: 0.92, color: '#6d9a57', side: '#5a4a36', ui: '#2f7a48', weight: 22, deco: decoForest },
-    village: { name: 'Dorf', glyph: 'house', ink: '#FFF4EC', rough: 0.88, color: '#d6cba8', side: '#8f7d5c', ui: '#b8452f', weight: 18, deco: decoVillage },
-    water: { name: 'See', glyph: 'drop', ink: '#CDE8FF', rough: 0.1, color: '#3d79b0', side: '#2b5a85', ui: '#2e6aa0', height: 0.14, weight: 15, deco: decoWater },
-    rock: { name: 'Berg', glyph: 'mountain', ink: '#F4F7FC', rough: 0.82, color: '#a3a9ae', side: '#71777d', ui: '#7d8794', weight: 12, deco: decoRock },
-    snow: { name: 'Schnee', glyph: 'snowflake', ink: '#3E6FC0', rough: 0.92, color: '#eef4fb', side: '#b4c9e2', ui: '#e3effa', weight: 8, deco: decoSnow },
+    meadow: { surface: 'grass', name: 'Wiese', glyph: 'flower', ink: '#FFFFFF', rough: 0.95, color: '#9cc46a', side: '#6e5a40', ui: '#6fa83a', weight: 22, deco: decoMeadow },
+    forest: { surface: 'moss', name: 'Wald', glyph: 'pine', ink: '#ECFFF1', rough: 0.92, color: '#6d9a57', side: '#5a4a36', ui: '#2f7a48', weight: 22, deco: decoForest },
+    village: { surface: 'dirt', name: 'Dorf', glyph: 'house', ink: '#FFF4EC', rough: 0.88, color: '#d6cba8', side: '#8f7d5c', ui: '#b8452f', weight: 18, deco: decoVillage },
+    water: { surface: 'sand', name: 'See', glyph: 'drop', ink: '#CDE8FF', rough: 0.1, color: '#3d79b0', side: '#2b5a85', ui: '#2e6aa0', height: 0.14, weight: 15, deco: decoWater },
+    rock: { surface: 'rock', name: 'Berg', glyph: 'mountain', ink: '#F4F7FC', rough: 0.82, color: '#a3a9ae', side: '#71777d', ui: '#7d8794', weight: 12, deco: decoRock },
+    snow: { surface: 'snow', name: 'Schnee', glyph: 'snowflake', ink: '#3E6FC0', rough: 0.92, color: '#eef4fb', side: '#b4c9e2', ui: '#e3effa', weight: 8, deco: decoSnow },
   },
   supers: LANDMARKS,
   edgeDeco,

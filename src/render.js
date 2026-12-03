@@ -6,11 +6,13 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 
+// detail: realistische Oberflächen und feinere Modelle · n: Gelände-Unterteilung · water: echter Seegrund mit Wasserfläche
+// grass: Grasbüschel je Flächeneinheit (0 = keins) · ao: Umgebungsverdeckung (Anteil der Auflösung, 0 = aus)
 export const TIERS = {
-  low: { pr: 1, shadow: 1024, soft: false, post: false, ao: false, fx: 0.45, snow: 0.35, clouds: 1 },
-  medium: { pr: 1.5, shadow: 1024, soft: true, post: false, ao: false, fx: 0.75, snow: 0.7, clouds: 2 },
-  high: { pr: 2, shadow: 2048, soft: true, post: true, ao: false, fx: 1, snow: 1, clouds: 3 },
-  ultra: { pr: 2, shadow: 4096, soft: true, post: true, ao: true, fx: 1.3, snow: 1.3, clouds: 3 },
+  low: { pr: 1, shadow: 1024, soft: false, post: false, ao: false, fx: 0.45, snow: 0.35, clouds: 1, detail: 0, n: 8, water: false, grass: 0 },
+  medium: { pr: 1.5, shadow: 1024, soft: true, post: false, ao: false, fx: 0.75, snow: 0.7, clouds: 2, detail: 0, n: 8, water: false, grass: 0 },
+  high: { pr: 2, shadow: 2048, soft: true, post: true, ao: 0.5, fx: 1, snow: 1, clouds: 3, detail: 1, n: 12, water: true, grass: 240 },
+  ultra: { pr: 2, shadow: 4096, soft: true, post: true, ao: 1, fx: 1.3, snow: 1.3, clouds: 3, detail: 1, n: 16, water: true, grass: 480 },
 };
 export const TIER_ORDER = ['low', 'medium', 'high', 'ultra'];
 const IS_TOUCH = window.matchMedia?.('(pointer: coarse)').matches ?? false;
@@ -104,10 +106,43 @@ export function createGfx(container) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   let envTex = null, clouds = [], cloudTex = [];
 
+  // Himmel in Weltrichtung (Hoch/Ultra): Horizont wandert mit der Kameraneigung, Dunst unter dem Horizont,
+  // heller Schein um die Sonne. Niedrig/Mittel behalten den einfachen Bildschirm-Verlauf.
+  const skyUniforms = {
+    uTop: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHor: { value: new THREE.Color() },
+    uBelow: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(10, 22, 8).normalize() },
+  };
+  const skyMesh = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, toneMapped: false, uniforms: skyUniforms,
+    vertexShader: 'varying vec3 vPos; void main(){ vPos = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }',
+    fragmentShader: `uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uHor; uniform vec3 uBelow; uniform vec3 uSun; uniform vec3 uSunDir; varying vec3 vPos;
+      void main(){
+        vec3 d = normalize(vPos);
+        float h = d.y;
+        vec3 c = mix(uHor, uMid, smoothstep(0.0, 0.22, h));
+        c = mix(c, uTop, smoothstep(0.18, 0.85, h));
+        // unter dem Horizont: Dunst, darunter die Tiefe unter den Wolken (wie in den einfachen Stufen)
+        c = mix(c, uBelow, smoothstep(0.0, -0.1, h));
+        c = mix(c, uMid, smoothstep(-0.05, -0.35, h));
+        c = mix(c, uTop, smoothstep(-0.3, -0.9, h));
+        float s = max(dot(d, uSunDir), 0.0);
+        c += uSun * (pow(s, 300.0) * 2.0 + pow(s, 24.0) * 0.18 + pow(s, 4.0) * 0.05);
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  skyMesh.frustumCulled = false;
+  skyMesh.renderOrder = -100;
+  skyMesh.userData.noAO = true;
+  skyMesh.visible = false;
+  scene.add(skyMesh);
+
   function applySky(sky) {
     scene.background?.dispose?.();
     scene.background = gradientTexture([[0, sky.horizon], [0.45, sky.mid], [1, sky.top]]);
     scene.fog = new THREE.Fog(sky.fog, 34, 90);
+    skyUniforms.uTop.value.set(sky.top); skyUniforms.uMid.value.set(sky.mid); skyUniforms.uHor.value.set(sky.horizon);
+    skyUniforms.uBelow.value.set(sky.fog); skyUniforms.uSun.value.set(sky.sun);
     viewDist = -1;
     sun.color.set(sky.sun); fill.color.set(sky.fill); rim.color.set(sky.rim);
     envTex?.dispose();
@@ -127,7 +162,8 @@ export function createGfx(container) {
       const tex = cloudTexture(i + 3);
       tex.repeat.set(L.rep * CLOUD_W / 260, L.rep * CLOUD_W / 260);
       cloudTex.push(tex);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(CLOUD_W, CLOUD_W).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, opacity: L.o, depthWrite: false }));
+      // Hoch/Ultra mischen im linearen Farbraum (Nachbearbeitung): dort wirken Wolken viel heller -> dünner
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(CLOUD_W, CLOUD_W).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, opacity: L.o * (tier.detail ? 0.4 : 1), depthWrite: false }));
       m.position.y = L.y;
       m.renderOrder = -10 + i;
       m.userData.sp = L.sp;
@@ -162,13 +198,29 @@ export function createGfx(container) {
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
     }
-    if (composer) { composer.dispose(); composer = null; bloom = null; }
+    // Licht: in den realistischen Stufen kräftigere Sonne und dunklere, kühlere Schatten
+    const real = tier.detail > 0;
+    hemi.intensity = real ? 0.34 : 0.55;
+    sun.intensity = real ? 3.1 : 2.7;
+    fill.intensity = real ? 0.24 : 0.55;
+    rim.intensity = real ? 0.45 : 1.0;
+    renderer.toneMappingExposure = real ? 1.0 : 1.08;
+    skyMesh.visible = real;
+    if (composer) {
+      // die Durchgänge haben eigene Puffer (Verschattung, Bloom) – sonst bleiben sie bei jedem Wechsel liegen
+      for (const p of composer.passes) p.dispose?.();
+      composer.dispose(); composer = null; bloom = null;
+    }
     if (tier.post) {
       const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
       composer = new EffectComposer(renderer, rt);
       composer.addPass(new RenderPass(scene, camera));
       if (tier.ao) {
         const ao = new GTAOPass(scene, camera, window.innerWidth, window.innerHeight);
+        // Hoch: Verschattung in halber Auflösung (günstiger), Ultra: volle Auflösung
+        const aoRes = tier.ao;
+        const setAoSize = ao.setSize.bind(ao);
+        ao.setSize = (w, h) => setAoSize(Math.max(1, Math.round(w * aoRes)), Math.max(1, Math.round(h * aoRes)));
         ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.4, thickness: 1, scale: 1 });
         ao.blendIntensity = 0.85;
         // Sprites, Partikel und durchsichtige Flächen werfen keine Verschattung.
@@ -233,6 +285,7 @@ export function createGfx(container) {
     camera.getWorldDirection(camFwd);
     rim.position.set(target.x + camFwd.x * 14, 7, target.z + camFwd.z * 14);
     rim.target.position.copy(target);
+    skyMesh.position.copy(camera.position);
     for (const c of clouds) {
       c.position.x = target.x; c.position.z = target.z;
       c.material.map.offset.set(target.x / CLOUD_W * c.material.map.repeat.x + performance.now() * c.userData.sp * 0.001, -target.z / CLOUD_W * c.material.map.repeat.y);
