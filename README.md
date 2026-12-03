@@ -29,12 +29,12 @@ Alle Tasten lassen sich in den Optionen neu belegen.
 | | Touch | Maus | Tastatur | Gamepad |
 |---|---|---|---|---|
 | Vorschau | Feld antippen | Maus bewegen (folgt), Klick hält fest | Pfeiltasten | linker Stick / Steuerkreuz |
-| Drehen | Vorschau antippen oder mit zwei Fingern drehen | Rechtsklick | R (zurück: F) | LB / RB / X |
+| Drehen | mit einem Finger nach links/rechts wischen oder Vorschau antippen | Rechtsklick | R (zurück: F) | LB / RB / X |
 | Optimal drehen | Vorschau doppelt antippen | Doppelklick | T (ohne Vorschau: zum besten Platz) | Stick drücken (L3 / R3) |
 | Setzen | Knopf „Setzen“ | Klick auf die festgehaltene Vorschau oder „Setzen“ | Enter / Leertaste | A |
 | Abbrechen | Knopf mit Kreuz | Knopf mit Kreuz | Rücktaste | B |
 | Rückgängig (Sandbox) | Knopf | Strg+Z | Z | Y |
-| Kamera (weit rauszoomen möglich) | wischen, zwei Finger zoomen/drehen | ziehen, Mausrad, Q/E | W A S D, Q/E, +/- | rechter Stick, LT/RT |
+| Kamera (weit rauszoomen möglich) | nur mit zwei Fingern: ziehen, spreizen, drehen | ziehen, Mausrad, Q/E | W A S D, Q/E, +/- | rechter Stick, LT/RT |
 | Menü / Pause | Menüknopf | – | Esc | Start |
 
 In Menüs: Pfeiltasten oder Steuerkreuz bewegen den Fokus, Enter oder A bestätigt, Esc oder B geht zurück, LB/RB wechseln die Reiter.

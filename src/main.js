@@ -1267,7 +1267,7 @@ const openSlotFits = () => !!G && [...G.cells.values()].some((c) => c.type == nu
 
 let shakeT = 0;
 let ghostCenter = { x: 0, z: 0 };
-let twistVis = 0; // sichtbare Zwischendrehung beim Drehen mit zwei Fingern
+let twistVis = 0; // sichtbare Zwischendrehung beim Wischen mit einem Finger
 function shakeGhost() { shakeT = 0.35; }
 
 // ---------------- Animationen ----------------
@@ -1667,7 +1667,7 @@ function onGhost(clientX, clientY) {
 }
 
 const pointers = new Map();
-let mode = null;      // 'tap' | 'orbitTap' | 'pan' | 'orbit' | 'ghost' | 'decide' | 'twist' | 'gesture' | 'idle'
+let mode = null;      // 'tap' | 'orbitTap' | 'pan' (Maus) | 'orbit' | 'swipe' (Teil drehen) | 'gesture' (2 Finger) | 'idle'
 let start = null;     // Startdaten der aktuellen Geste
 let lastMove = 0;
 
@@ -1679,8 +1679,8 @@ function startGesture() {
   const m = midAndSpan();
   start = { ...m, dist: rig.tDist, prevAng: m.ang, twist: 0, total: 0, anchor: groundAtT(m.mx, m.my) };
   rig.vel.set(0, 0, 0); rig.azVel = 0;
-  // mit Vorschau: erst erkennen, ob gedreht oder gezoomt wird
-  mode = ghostHex && lastPointerType !== 'mouse' ? 'decide' : 'gesture';
+  // zwei Finger: immer die Karte (verschieben, zoomen, drehen) – gedreht wird das Teil mit einem Finger
+  mode = 'gesture';
 }
 const normAng = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -1724,36 +1724,24 @@ dom.addEventListener('pointermove', (e) => {
 
   if ((mode === 'tap' || mode === 'orbitTap') && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) {
     if (mode === 'orbitTap') mode = 'orbit';
-    else if (start.onGhost) mode = 'ghost';
-    else { mode = 'pan'; start.anchor = groundAtT(start.x, start.y); velT = now; }
+    else if (e.pointerType !== 'mouse') {
+      // Touch: ein Finger wischt das Teil herum, die Karte bewegt sich nur mit zwei Fingern
+      mode = ghostHex && G && !G.over ? 'swipe' : 'idle';
+      start.twist = 0; start.sx = e.clientX;
+    } else { mode = 'pan'; start.anchor = groundAtT(start.x, start.y); velT = now; }
   }
-  if (mode === 'pan' && start.anchor) {
+  if (mode === 'swipe') {
+    // nach links/rechts wischen: das Teil dreht sichtbar mit und rastet in 60°-Schritten ein
+    const STEP = Math.max(48, Math.min(90, innerWidth * 0.13));
+    start.twist += ((e.clientX - start.sx) / STEP) * 1.0472;
+    start.sx = e.clientX;
+    while (Math.abs(start.twist) > 0.5236) { const sg = Math.sign(start.twist); rotatePiece(sg); start.twist -= sg * 1.0472; }
+  } else if (mode === 'pan' && start.anchor) {
     const d = keepUnder(start.anchor, e.clientX, e.clientY);
     if (d) trackVel(d, 0);
   } else if (mode === 'orbit') {
     rig.tAz -= (e.clientX - px) * 0.008;
     rig.tPolar = clampPolar(rig.tPolar - (e.clientY - py) * 0.005);
-  } else if (mode === 'ghost') {
-    const h = hexAt(e.clientX, e.clientY);
-    if (h && start.hex && start.ghost) {
-      const nh = [start.ghost[0] + h[0] - start.hex[0], start.ghost[1] + h[1] - start.hex[1]];
-      if (!ghostHex || nh[0] !== ghostHex[0] || nh[1] !== ghostHex[1]) { ghostHex = nh; rebuildGhost(); haptic(3); }
-    }
-  } else if ((mode === 'decide' || mode === 'twist') && pointers.size === 2) {
-    const m = midAndSpan();
-    const da = normAng(m.ang - start.prevAng);
-    start.prevAng = m.ang;
-    start.total += da;
-    if (mode === 'decide') {
-      const scale = Math.abs(Math.log(m.d / Math.max(20, start.d)));
-      const moved = Math.hypot(m.mx - start.mx, m.my - start.my);
-      if (Math.abs(start.total) > 0.12) { mode = 'twist'; start.twist = start.total; }
-      else if (scale > 0.15 || moved > 30) { mode = 'gesture'; start.noRotate = true; start.prevAng = m.ang; start.anchor = groundAtT(m.mx, m.my); start.d = m.d; start.dist = rig.tDist; }
-    } else {
-      // Teil dreht sich sichtbar mit den Fingern und rastet in 60°-Schritten ein
-      start.twist += da;
-      while (Math.abs(start.twist) > 0.5236) { const s = Math.sign(start.twist); rotatePiece(s); start.twist -= s * 1.0472; }
-    }
   } else if (mode === 'gesture' && pointers.size === 2) {
     const m = midAndSpan();
     // Zoom und Drehung um den Punkt zwischen den Fingern
@@ -2048,7 +2036,7 @@ renderer.setAnimationLoop(() => {
     if (shakeT > 0) { shakeT -= dt; ox = Math.sin(shakeT * 60) * 0.12; }
     const bob = settings.reduceMotion ? 0 : Math.sin(time * 4) * 0.05;
     vis.ghost.position.set(ghostCenter.x + ox, 0.3 + bob, ghostCenter.z);
-    const tw = mode === 'twist' && start ? start.twist : 0;
+    const tw = mode === 'swipe' && start ? start.twist : 0;
     twistVis += (tw - twistVis) * (1 - Math.exp(-dt * 25));
     vis.ghost.rotation.y = -twistVis;
     ghostRainbowMats.forEach((m) => m.color.setHSL((time * 0.4) % 1, 0.8, 0.7));
