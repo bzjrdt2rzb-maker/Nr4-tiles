@@ -52,7 +52,7 @@
   // Ladefortschritt (läuft, bevor die 3D-Engine geladen ist)
   (function () {
     var p = 0, done = false, bar = document.getElementById('loadBar'), pb = bar.parentNode;
-    var tips = ['Gleiche Landschaften nebeneinander geben Punkte.', 'Halbe Felder sind perfekt für Übergänge.', 'Baupläne werden zu Speziallandschaften mit großem Bonus.', 'Felder, die rundum von ihrer Art umgeben sind, wachsen zu Gebirgen, Städten oder Meeren.', 'Der Joker passt sich jeder Nachbarseite an.'];
+    var tips = ['Gleiche Landschaften nebeneinander geben Punkte.', 'Halbe Felder sind perfekt für Übergänge.', 'Baupläne werden zu Speziallandschaften mit großem Bonus.', 'Felder, die rundum von ihrer Art umgeben sind, wachsen zu Gebirgen, Städten oder Meeren.', 'Der Joker passt sich jeder Nachbarseite an.', 'Doppeltippen auf die Vorschau dreht das Feld in die beste Richtung.', 'Je größer ein Wald, ein Dorf oder ein Gebirge, desto höher wächst es.'];
     document.getElementById('loadTip').textContent = tips[Math.floor(Math.random() * tips.length)];
     function set(v) { p = Math.max(p, v); bar.style.transform = 'scaleX(' + p / 100 + ')'; pb.setAttribute('aria-valuenow', Math.round(p)); }
     var timer = setInterval(function () { if (!done) set(p + (70 - p) * 0.04); }, 100);

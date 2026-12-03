@@ -1,7 +1,8 @@
-// Register aller Länder. Neues Land: Datei wie winter.js anlegen und hier eintragen.
-import winter from './winter.js';
+// Register aller Länder. Neues Land: Datei wie skandinavien.js anlegen und hier eintragen.
+import skandinavien from './skandinavien.js';
 
-export const THEMES = [winter];
+export const THEMES = [skandinavien];
 
-export const getTheme = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
+// Auch alte Kennungen (z. B. "winter" aus früheren Versionen) finden ihr Land
+export const getTheme = (id) => THEMES.find((t) => t.id === id || t.legacy?.id === id) || THEMES[0];
 export const pickRandomTheme = () => THEMES[Math.floor(Math.random() * THEMES.length)];

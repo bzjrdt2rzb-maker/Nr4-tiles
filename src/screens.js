@@ -121,13 +121,13 @@ export function createMenu(ctx) {
     ];
     const K = settings.keys;
     const ctl = {
-      touch: [[t('tTap'), t('tTapD')], [t('tTwist'), t('tTwistD')], [t('tDrag'), t('tDragD')], [t('tPan'), t('tPanD')], [t('tPinch'), t('tPinchD')]],
-      mouse: [[t('mMove'), t('mMoveD')], [t('mClick'), t('mClickD')], [t('mRight'), t('mRightD')], [t('mRDrag'), t('mRDragD')], [t('mDrag'), t('mDragD')], [t('mWheel'), t('mWheelD')]],
-      keys: ['moveUp', 'place', 'rotate', 'rotateBack', 'cancel', 'camLeft', 'camRight', 'zoomIn', 'zoomOut', 'panUp', 'undo', 'menu'].map((a) => [
+      touch: [[t('tTap'), t('tTapD')], [t('tTwist'), t('tTwistD')], [t('tDouble'), t('tDoubleD')], [t('tDrag'), t('tDragD')], [t('tPan'), t('tPanD')], [t('tPinch'), t('tPinchD')]],
+      mouse: [[t('mMove'), t('mMoveD')], [t('mClick'), t('mClickD')], [t('mDouble'), t('mDoubleD')], [t('mRight'), t('mRightD')], [t('mRDrag'), t('mRDragD')], [t('mDrag'), t('mDragD')], [t('mWheel'), t('mWheelD')]],
+      keys: ['moveUp', 'place', 'rotate', 'rotateBack', 'autoRotate', 'cancel', 'camLeft', 'camRight', 'zoomIn', 'zoomOut', 'panUp', 'undo', 'menu'].map((a) => [
         a === 'moveUp' ? [K.moveUp, K.moveLeft, K.moveDown, K.moveRight].map((x) => kbd(x[0])).join(' ') : a === 'panUp' ? [K.panUp, K.panLeft, K.panDown, K.panRight].map((x) => kbd(x[0])).join(' ') : (a === 'undo' ? kbd('Ctrl') + ' + ' : '') + (K[a] || []).map(kbd).join(' '),
         a === 'moveUp' ? t('pStickD') : a === 'panUp' ? t('mDragD') : t('a_' + a),
       ]),
-      pad: [[t('pStick'), t('pStickD')], [t('pRStick'), t('pRStickD')], [padBtn('A', '#16a34a'), t('pAD')], [padBtn('B', '#dc2626'), t('pBD')], [`${kbd('LB')} ${kbd('RB')}`, t('pLRD')], [`${kbd('LT')} ${kbd('RT')}`, t('pTrigD')], [padBtn('Y', '#ca8a04'), t('pYD')], [kbd('Start'), t('pStartD')]],
+      pad: [[t('pStick'), t('pStickD')], [t('pRStick'), t('pRStickD')], [padBtn('A', '#16a34a'), t('pAD')], [padBtn('B', '#dc2626'), t('pBD')], [`${kbd('LB')} ${kbd('RB')}`, t('pLRD')], [`${kbd('L3')} ${kbd('R3')}`, t('pStickPressD')], [`${kbd('LT')} ${kbd('RT')}`, t('pTrigD')], [padBtn('Y', '#ca8a04'), t('pYD')], [kbd('Start'), t('pStartD')]],
     };
     const tabs = [['touch', 'hand', t('cTouch')], ['mouse', 'mouse', t('cMouse')], ['keys', 'keyboard', t('cKeys')], ['pad', 'gamepad', t('cPad')]];
     body.innerHTML = `<section>
@@ -169,6 +169,7 @@ export function createMenu(ctx) {
         ${range('uiScale', t('sScale'), 'text', 80, 150, 10)}
       </div>
       <div class="set-group"><h3>${ic('gamepad')}${t('sControls')}</h3>
+        ${sw('hints', t('sHints'), 'sparkles')}
         ${sw('vibration', t('sVibration'), 'vibrate')}
         <div class="set-row"><span>${ic('keyboard')}${t('sKeys')}</span><button class="btn small secondary" data-act="resetkeys" type="button">${ic('rotateCcw')}<span>${t('sResetKeys')}</span></button></div>
         <div class="keys">${keys}</div>

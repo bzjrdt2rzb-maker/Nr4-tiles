@@ -8,13 +8,15 @@ Ein 3D-Hex-Aufbauspiel für den Browser (Three.js, keine Build-Schritte). Spielb
 ## Spielprinzip
 - **Kanten passen lassen:** Jede Kante, an der beide Seiten dieselbe Landschaft haben, gibt 1 Punkt. Die Vorschau zeigt Striche (passt) und Kreuze (passt nicht). Passt ein ganzes Teil, gibt es „Perfekt“ mit 2 Extrapunkten.
 - **Halbe Felder:** Viele Felder sind geteilt (3/3, 2/4, 1/5 – z. B. halb Wald, halb Dorf). Jede Seite zählt für sich.
-- **Zusammenwachsen:** Gleiche Nachbarn werden verbunden (Bergketten, Waldränder, Wege, Zäune). Felder, die rundum von ihrer Art umgeben sind, werden zum Kern einer großen Landschaft (Gebirge, Urwald, Stadt, Meer, Schneefeld) – mit eigener Optik und 3 Extrapunkten.
+- **Zusammenwachsen:** Gleiche Nachbarn werden verbunden (Bergketten, Waldränder, Wege, Zäune). Felder, die rundum von ihrer Art umgeben sind, werden zum Kern einer großen Landschaft (Gebirge, Urwald, Stadt, Fjord, Blumenwiese, Schneefeld) – mit eigener Optik und 3 Extrapunkten.
 - **Endloser Stapel:** unbegrenzt viele Teile, immer ein einzelnes Feld (nur Baupläne sind größer), drehbar in 60°-Schritten. Joker passen sich jeder Nachbarseite an.
-- **Baupläne:** kommen selten im Stapel (höchstens 2 offen). Mit der verlangten Feldart gefüllt entsteht eine von 20 Speziallandschaften. Halbe Felder zählen, wenn die verlangte Art darauf vorkommt.
+- **Baupläne:** kommen selten im Stapel (höchstens 2 offen). Mit der verlangten Feldart gefüllt entsteht eine von 24 Speziallandschaften. Halbe Felder zählen, wenn die verlangte Art darauf vorkommt. Bauplan-Felder, in die das aktuelle Teil passt, pulsieren groß; die anderen werden blass.
 - **Einzigartige Felder:** Belohnung bei Punkte-Meilensteinen (ohne Werbung). Kanten zur Lieblings-Feldart zählen doppelt oder dreifach.
+- **Gelände:** Ufer sind abgerundet, Wasser liegt tiefer. Benachbarte Berge verschmelzen zu einem durchgehenden Gebirge mit Schneegipfeln. Je größer eine zusammenhängende Gruppe aus Wald, Dorf oder Gebirge ist, desto höher und breiter wachsen Bäume, Häuser und Gipfel.
+- **Beste Plätze und optimale Drehung:** Ohne Vorschau leuchten die Plätze, die mit dem aktuellen Teil die meisten Punkte bringen, golden (mit Punktzahl; abschaltbar in den Optionen). Wer einen goldenen Platz wählt, bekommt das Teil gleich in der besten Drehung. Doppeltippen bzw. Doppelklick auf die Vorschau (oder Taste T) dreht das Teil optimal.
 - **Sammlung:** alle gebauten Speziallandschaften und gefundenen einzigartigen Felder mit 3D-Vorschau.
 - **Modi:** Sandbox (frei, mit Rückgängig) und Highscore (jedes Teil kostet Energie, gute Platzierungen laden auf).
-- **Länder:** werden beim Start zufällig gewählt. Aktuell: Winterland.
+- **Länder:** werden beim Start zufällig gewählt. Aktuell: Skandinavien – Sommer mit Wiesen, Wäldern, falunroten Dörfern mit Wegen, Seen und Fjorden, Gebirge mit Schneegipfeln und Schneefeldern. Speziallandschaften zeigen Kultur aus dem Norden (Stabkirche, Mittsommerfest, Langschiffe, Sauna, Schiffssetzung, Nordlicht-Camp der Samen u. a.).
 
 ## Starten
 Am Handy: Seite öffnen, dann Teilen und „Zum Home-Bildschirm“. Hexwelt startet dann wie eine App und läuft nach dem ersten Laden auch offline.
@@ -26,12 +28,13 @@ Alle Tasten lassen sich in den Optionen neu belegen.
 
 | | Touch | Maus | Tastatur | Gamepad |
 |---|---|---|---|---|
-| Vorschau | Feld antippen | Maus bewegen | Pfeiltasten | linker Stick / Steuerkreuz |
+| Vorschau | Feld antippen | Maus bewegen (folgt), Klick hält fest | Pfeiltasten | linker Stick / Steuerkreuz |
 | Drehen | Vorschau antippen oder mit zwei Fingern drehen | Rechtsklick | R (zurück: F) | LB / RB / X |
-| Setzen | Knopf „Setzen“ | Linksklick | Enter / Leertaste | A |
-| Abbrechen | Knopf mit Kreuz | – | Rücktaste | B |
+| Optimal drehen | Vorschau doppelt antippen | Doppelklick | T (ohne Vorschau: zum besten Platz) | Stick drücken (L3 / R3) |
+| Setzen | Knopf „Setzen“ | Klick auf die festgehaltene Vorschau oder „Setzen“ | Enter / Leertaste | A |
+| Abbrechen | Knopf mit Kreuz | Knopf mit Kreuz | Rücktaste | B |
 | Rückgängig (Sandbox) | Knopf | Strg+Z | Z | Y |
-| Kamera | wischen, zwei Finger zoomen/drehen | ziehen, Mausrad, Q/E | W A S D, Q/E, +/- | rechter Stick, LT/RT |
+| Kamera (weit rauszoomen möglich) | wischen, zwei Finger zoomen/drehen | ziehen, Mausrad, Q/E | W A S D, Q/E, +/- | rechter Stick, LT/RT |
 | Menü / Pause | Menüknopf | – | Esc | Start |
 
 In Menüs: Pfeiltasten oder Steuerkreuz bewegen den Fokus, Enter oder A bestätigt, Esc oder B geht zurück, LB/RB wechseln die Reiter.
@@ -44,6 +47,7 @@ In Menüs: Pfeiltasten oder Steuerkreuz bewegen den Fokus, Enter oder A bestäti
 
 ## Technik
 - `src/render.js` – Renderer, Licht, Himmel als Umgebungslicht, Wolkenmeer, Qualitätsstufen und Nachbearbeitung.
+- `src/terrain.js` – Gelände als Höhenfeld: runde Ufer (geglättete Wassermaske), Gebirge aus dem Abstand zum Flachland, nahtlose Kanten zwischen Nachbarfeldern.
 - `src/geo.js` – Low-Poly-Baukasten: viele Teile werden zu einem Mesh verschmolzen; Rauheit, Metall und Leuchten stehen pro Eckpunkt.
 - `src/icons.js` – eigenes SVG-Symbolsystem (Bedienung, Spielsymbole, Landschaftssymbole). Keine Emoji.
 - `src/fx.js` – Partikel (Staub, Funken, Ringe, Konfetti). `src/audio.js` – Klänge, Musik, Vibration.
@@ -51,4 +55,4 @@ In Menüs: Pfeiltasten oder Steuerkreuz bewegen den Fokus, Enter oder A bestäti
 - `sw.js` – Offline-Zwischenspeicher (erst Netz, sonst Speicher).
 
 ## Neues Land hinzufügen
-`src/themes/winter.js` als Vorlage kopieren (Terrains mit Farben, Symbol und `deco(b, ctx)`, `edgeDeco` für Verbindungen, `clusterNames`, Speziallandschaften mit Bauplan und `build`-Funktion, `sky`, `surfaces`, englische Namen unter `en`) und in `src/themes/index.js` in `THEMES` eintragen.
+`src/themes/skandinavien.js` als Vorlage kopieren (Terrains mit Farben, Symbol und `deco(b, ctx)`, `edgeDeco` für Verbindungen, `clusterNames`, Speziallandschaften mit Bauplan und `build`-Funktion, `sky`, `surfaces`, englische Namen unter `en`) und in `src/themes/index.js` in `THEMES` eintragen. Optional: `waterType`/`mountainType` (welche Feldarten tiefer liegen bzw. zum Gebirge werden), `relief` und `shore` (Farben für Gebirge und Ufer), `legacy` (alte Kennungen, damit frühere Spielstände weiterlaufen).

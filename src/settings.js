@@ -5,9 +5,9 @@ export const store = {
   del(k) { try { localStorage.removeItem(k); } catch { /* egal */ } },
 };
 
-export const ACTIONS = ['place', 'rotate', 'rotateBack', 'cancel', 'undo', 'menu', 'camLeft', 'camRight', 'zoomIn', 'zoomOut', 'moveUp', 'moveDown', 'moveLeft', 'moveRight', 'panUp', 'panDown', 'panLeft', 'panRight'];
+export const ACTIONS = ['place', 'rotate', 'rotateBack', 'autoRotate', 'cancel', 'undo', 'menu', 'camLeft', 'camRight', 'zoomIn', 'zoomOut', 'moveUp', 'moveDown', 'moveLeft', 'moveRight', 'panUp', 'panDown', 'panLeft', 'panRight'];
 export const DEFAULT_KEYS = {
-  place: ['Enter', ' '], rotate: ['r'], rotateBack: ['f'], cancel: ['Backspace'], undo: ['z'], menu: ['Escape'],
+  place: ['Enter', ' '], rotate: ['r'], rotateBack: ['f'], autoRotate: ['t'], cancel: ['Backspace'], undo: ['z'], menu: ['Escape'],
   camLeft: ['q'], camRight: ['e'], zoomIn: ['+', '='], zoomOut: ['-'],
   moveUp: ['ArrowUp'], moveDown: ['ArrowDown'], moveLeft: ['ArrowLeft'], moveRight: ['ArrowRight'],
   panUp: ['w'], panDown: ['s'], panLeft: ['a'], panRight: ['d'],
@@ -17,7 +17,7 @@ const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-
 export const DEFAULTS = {
   quality: 'auto', fps: false,
   master: 0.8, music: 0.35, sfx: 0.8,
-  vibration: true, shake: true, reduceMotion: reduce,
+  vibration: true, shake: true, reduceMotion: reduce, hints: true,
   colorblind: 'off', uiScale: 1, contrast: false,
   lang: 'de', keys: DEFAULT_KEYS,
 };

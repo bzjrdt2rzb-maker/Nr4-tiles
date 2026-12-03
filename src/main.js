@@ -11,6 +11,7 @@ import { createGfx, TIER_ORDER, autoTier, skyEnvironment } from './render.js';
 import { createFx } from './fx.js';
 import { createThumbs } from './thumbs.js';
 import { createMenu } from './screens.js';
+import { createTerrain } from './terrain.js';
 
 const LAND_H = 0.3;
 const MAX_OPEN_BLUEPRINTS = 2;
@@ -70,7 +71,9 @@ function syncTCam() {
   tcam.lookAt(rig.tTarget);
   tcam.updateMatrixWorld();
 }
-const clampDist = (d) => Math.min(45, Math.max(5, d));
+// weit rauszoomen: Nebel, Schatten und Wolken wachsen mit (siehe render.js)
+const MAX_DIST = 100;
+const clampDist = (d) => Math.min(MAX_DIST, Math.max(5, d));
 const clampPolar = (p) => Math.min(1.2, Math.max(0.3, p));
 let trauma = 0;      // Bildschirmwackeln (0..1)
 let breathe = 0;
@@ -119,6 +122,9 @@ function shake(amount) { if (settings.shake && !settings.reduceMotion) trauma = 
 let T = null;
 let baseGeoCache = new Map();
 let thumbs = null;
+let terrain = null;
+const waterT = () => T.waterType || 'water';
+const rockT = () => T.mountainType || 'rock';
 
 const heightOf = (type) => (T.terrains[type]?.height ?? LAND_H);
 function typeInfo(type) {
@@ -138,6 +144,14 @@ function applyTheme(theme) {
   if (T === theme) return;
   T = theme;
   setSurfaceHints(theme.surfaces);
+  terrain = createTerrain({
+    cellAt: (q, r) => G?.cells.get(key(q, r)),
+    sideType: (c, i) => (c.type === 'unique' ? 'unique' : c.sides ? c.sides[i] : c.type),
+    flatSpecial: (c) => !!c.sup || c.type === 'unique',
+    info: typeInfo,
+    land: LAND_H, water: heightOf(waterT()), waterType: waterT(), rockType: rockT(),
+    relief: theme.relief, shore: theme.shore || '#bcae8c',
+  });
   gfx.applySky(theme.sky);
   mountTerrainIcons(theme);
   for (const g of baseGeoCache.values()) g.dispose();
@@ -223,8 +237,11 @@ const frontierFillMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transpar
 //       { q, r, type: 'unique', uid, seed }      einzigartiges Feld
 //       { q, r, type: null, slot: {bp, need} }   leeres Bauplan-Feld
 let G = null;
-const vis = { cells: new Map(), bps: new Map(), supers: new Map(), frontier: null, ghost: null };
+const vis = { cells: new Map(), bps: new Map(), supers: new Map(), frontier: null, ghost: null, hints: null };
 let ghostHex = null;
+// Maus: erster Klick hält die Vorschau fest, Klick auf die festgehaltene Vorschau setzt
+let ghostLocked = false, lockTime = 0, lockHex = null;
+let lastGhostTap = 0, rotBeforeTap = 0;
 let anims = [];
 
 function rint(n) { return Math.floor(Math.random() * n); }
@@ -347,6 +364,56 @@ function levelOf(cell) {
   return n;
 }
 
+// Zusammenhängende Gruppen gleicher Feldart (über passende Kanten, halbe Felder zählen mit).
+// Je größer die Gruppe, desto größer werden Bäume, Häuser und Berge.
+let groupSizes = new Map();
+const groupable = (c) => c && c.type != null && c.type !== 'unique' && !c.sup;
+function computeGroups() {
+  const parent = new Map();
+  const find = (a) => { let r = a; while (parent.get(r) !== r) r = parent.get(r); while (a !== r) { const n = parent.get(a); parent.set(a, r); a = n; } return r; };
+  const node = (c, t) => key(c.q, c.r) + '|' + t;
+  for (const c of G.cells.values()) if (groupable(c)) for (const t of new Set(cellSides(c))) parent.set(node(c, t), node(c, t));
+  for (const c of G.cells.values()) {
+    if (!groupable(c)) continue;
+    for (let d = 0; d < 3; d++) {
+      const nb = G.cells.get(key(c.q + DIRS[d][0], c.r + DIRS[d][1]));
+      if (!groupable(nb)) continue;
+      const s = sideOf(c, d);
+      if (s !== sideOf(nb, (d + 3) % 6)) continue;
+      const a = find(node(c, s)), b = find(node(nb, s));
+      if (a !== b) parent.set(a, b);
+    }
+  }
+  const count = new Map();
+  for (const n of parent.keys()) { const r = find(n); count.set(r, (count.get(r) || 0) + 1); }
+  const out = new Map();
+  for (const n of parent.keys()) out.set(n, count.get(find(n)));
+  return out;
+}
+const groupSize = (cell, type) => groupSizes.get(key(cell.q, cell.r) + '|' + type) || 1;
+// Wachstum 0..1 in Stufen (ab 14 Feldern voll), damit nicht bei jedem Teil die ganze Gruppe neu gebaut wird
+const growBucket = (n) => Math.round(Math.min(1, Math.log2(Math.max(1, n)) / 4) * 8);
+
+// Nach einer Änderung: Gelände und Deko der betroffenen Felder neu bauen.
+// Ring 1 immer (Ufer, Kerne, Wege), Ring 2 bei Bergen (Gebirge reicht weiter), dazu gewachsene Gruppen.
+function refreshAround(changedKeys, animateKeys = new Set()) {
+  terrain.invalidate();
+  const before = groupSizes;
+  groupSizes = computeGroups();
+  const redo = new Set();
+  for (const k of changedKeys) {
+    const [q, r] = parseKey(k);
+    for (let dq = -2; dq <= 2; dq++) for (let dr = Math.max(-2, -dq - 2); dr <= Math.min(2, -dq + 2); dr++) {
+      const c = G.cells.get(key(q + dq, r + dr));
+      if (!c || c.type == null) continue;
+      const dist = Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr));
+      if (dist <= 1 || cellSides(c).includes(rockT())) redo.add(key(c.q, c.r));
+    }
+  }
+  for (const [n, size] of groupSizes) if (growBucket(before.get(n) || 1) !== growBucket(size)) redo.add(n.slice(0, n.lastIndexOf('|')));
+  for (const k of redo) { const c = G.cells.get(k); if (c && c.type != null) setCellVisual(c, animateKeys.has(k)); }
+}
+
 const uniqueById = (id) => T.uniques.find((u) => u.id === id);
 // Punkte für eine Kante; a/b: Seitentyp, ca/cb: Feld (für einzigartige Felder)
 function edgePoints(a, ca, b, cb) {
@@ -359,7 +426,10 @@ function edgePoints(a, ca, b, cb) {
 
 // ---------------- Visuals ----------------
 function disposeObj(o) {
-  o.traverse((c) => { if ((c.isMesh || c.isLine) && c.geometry && c.userData.ownGeo) c.geometry.dispose(); });
+  o.traverse((c) => {
+    if ((c.isMesh || c.isLine) && c.geometry && c.userData.ownGeo) c.geometry.dispose();
+    if (c.userData.ownMat && c.material) c.material.dispose();
+  });
 }
 
 function cellSides(cell) {
@@ -374,12 +444,26 @@ function buildCellDeco(b, cell) {
   const sides = cellSides(cell);
   const groups = {};
   sides.forEach((tp, i) => { (groups[tp] = groups[tp] || []).push(i); });
-  const level = G ? levelOf(cell) : 0;
+  const inWorld = !!G && G.cells.get(key(cell.q, cell.r)) === cell;
+  const level = inWorld ? levelOf(cell) : 0;
+  // Seite des Nachbarn an jeder Kante (null = noch leer)
+  const nbSides = DIRS.map(([dq, dr], d) => (inWorld ? sideOf(G.cells.get(key(cell.q + dq, cell.r + dr)), (d + 3) % 6) ?? null : null));
   for (const [type, idxs] of Object.entries(groups)) {
-    T.terrains[type].deco(b, { rng, top: heightOf(type), frac: idxs.length / 6, level: idxs.length === 6 ? level : 0, pt: wedgeSampler(rng, idxs) });
+    const top = heightOf(type), isWater = type === waterT();
+    // Geländehöhe an einem Punkt des Feldes (lokal): { h, s (Wasseranteil), e (Gebirgshöhe) }
+    const ground = inWorld ? (x, z) => terrain.heightAt(cell.q, cell.r, x, z) : () => ({ h: top, s: isWater ? 1 : 0, e: 0 });
+    const flatAt = (x, z) => { const g = ground(x, z); return isWater ? g.s > 0.95 : g.s < 0.04 && g.e < 0.03; };
+    const raw = wedgeSampler(rng, idxs);
+    // bevorzugt ebene Stellen (nicht auf Ufern und Hängen)
+    const pt = () => { let p = raw(); for (let t = 0; t < 10 && !flatAt(p[0], p[1]); t++) p = raw(); return p; };
+    const size = inWorld ? groupSize(cell, type) : 1;
+    T.terrains[type].deco(b, {
+      rng, top, frac: idxs.length / 6, level: idxs.length === 6 ? level : 0, pt, raw, ground, flatAt,
+      idxs, sides, nbSides, group: size, grow: growBucket(size) / 8,
+    });
   }
-  if (!G) return;
-  // Kanten-Deko: verbindet gleiche Nachbarn (Gebirge, Waldränder, Wege)
+  if (!inWorld) return;
+  // Kanten-Deko: verbindet gleiche Nachbarn (Waldränder, Wiesen)
   for (let d = 0; d < 3; d++) {
     const nb = G.cells.get(key(cell.q + DIRS[d][0], cell.r + DIRS[d][1]));
     if (!nb || nb.sup || nb.type === 'unique') continue;
@@ -387,13 +471,17 @@ function buildCellDeco(b, cell) {
     if (s !== sideOf(nb, (d + 3) % 6) || !T.edgeDeco?.[s]) continue;
     const o = hexToWorld(DIRS[d][0], DIRS[d][1]);
     const big = levelOf(cell) >= 3 && levelOf(nb) >= 3;
-    T.edgeDeco[s](b, mulberry32(cell.seed + d * 7919), o.x / 2, o.z / 2, edgeAngle(d), heightOf(s), big);
+    const ground = (x, z) => terrain.heightAt(cell.q, cell.r, x, z);
+    T.edgeDeco[s](b, mulberry32(cell.seed + d * 7919), o.x / 2, o.z / 2, edgeAngle(d), heightOf(s), big, { ground, grow: growBucket(Math.min(groupSize(cell, s), groupSize(nb, s))) / 8 });
   }
 }
 
 function makeCellVisual(cell) {
   const g = new THREE.Group();
-  const base = new THREE.Mesh(baseGeometry(cellSides(cell)), baseMat);
+  // Felder im Spiel: Gelände aus der gemeinsamen Höhenfunktion; Vorschaubilder: einfacher Sockel
+  const inWorld = !!G && cell.type != null && G.cells.get(key(cell.q, cell.r)) === cell;
+  const base = new THREE.Mesh(inWorld ? terrain.cellGeometry(cell) : baseGeometry(cellSides(cell)), baseMat);
+  if (inWorld) base.userData.ownGeo = true;
   base.receiveShadow = true;
   base.castShadow = true;
   g.add(base);
@@ -445,7 +533,10 @@ function makeBlueprintVisual(bp) {
       const disc = new THREE.Mesh(slotGeom, slotMat);
       disc.position.set(x, 0, z);
       g.add(disc);
-      const sp = new THREE.Sprite(slotSprite(need));
+      const sp = new THREE.Sprite(slotSprite(need).clone());
+      sp.material.transparent = true;
+      sp.userData.ownMat = true;
+      sp.userData.need = need;
       sp.scale.set(0.62, 0.62, 1);
       sp.position.set(x, 0.75, z);
       sp.userData.bob = Math.random() * 6;
@@ -547,6 +638,9 @@ function rebuildAll() {
   for (const o of [...world.children]) { world.remove(o); disposeObj(o); }
   vis.cells.clear(); vis.bps.clear(); vis.supers.clear();
   anims = [];
+  terrain.invalidate();
+  groupSizes = computeGroups();
+  spotGen++;
   for (const c of G.cells.values()) if (c.type != null) setCellVisual(c, false);
   for (const bp of Object.values(G.blueprints)) {
     if (bp.done) setSuperVisual(bp, false);
@@ -641,6 +735,7 @@ function tryPlace() {
     fx.puff(center.x, LAND_H, center.z, '#dbeafe', 22);
   } else {
     const newKeys = new Set(res.cells.map((c) => key(c.q, c.r)));
+    const changed = new Set(newKeys);
     const touched = new Set();
     const levelsBefore = new Map();
     const affected = new Set(newKeys);
@@ -695,6 +790,7 @@ function tryPlace() {
           const sc = G.cells.get(key(q, r));
           sc.type = need; delete sc.sides;
           affected.add(key(q, r));
+          changed.add(key(q, r));
           for (const [nq, nr] of neighbors(q, r)) if (G.cells.get(key(nq, nr))?.type) affected.add(key(nq, nr));
         }
         const def = T.supers.find((s) => s.id === bp.superId);
@@ -708,10 +804,7 @@ function tryPlace() {
         setBlueprintVisual(bp);
       }
     }
-    for (const k of affected) {
-      const cell = G.cells.get(k);
-      if (cell && cell.type != null) setCellVisual(cell, newKeys.has(k));
-    }
+    refreshAround(changed, newKeys);
     // passende Nachbarn hüpfen kurz mit
     for (const k of matchedNeighbors) { const o = vis.cells.get(k); if (o) anims.push({ obj: o, t: -0.32, dur: 0.35, kind: 'bump' }); }
   }
@@ -745,6 +838,7 @@ function tryPlace() {
   }
   while (G.queue.length < 3) G.queue.push(genPiece());
   G.rot = 0;
+  ghostLocked = false; lockHex = null;
   if (lastPointerType !== 'mouse' && lastPointerType !== 'key' && lastPointerType !== 'pad') ghostHex = null;
   refreshFrontier();
   rebuildGhost();
@@ -861,6 +955,7 @@ const edgeBadMat = new THREE.MeshBasicMaterial({ color: '#ff4d6a', toneMapped: f
 const ghostRingGeo = hexRing(0.9, 1.02);
 const ghostRingOk = new THREE.MeshBasicMaterial({ color: '#c9f6ff', transparent: true, opacity: 0.95, toneMapped: false, depthWrite: false });
 const ghostRingBad = new THREE.MeshBasicMaterial({ color: '#ff5d73', transparent: true, opacity: 0.95, toneMapped: false, depthWrite: false });
+const ghostRingLocked = new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.95, toneMapped: false, depthWrite: false });
 function applyColorblind() {
   const cb = settings.colorblind === 'on';
   edgeOkMat.color.set(cb ? '#38bdf8' : '#34f08a');
@@ -876,9 +971,10 @@ function rebuildGhost() {
   }
   ghostRainbowMats = [];
   ghostSet = new Set();
-  const touchGhost = !!(ghostHex && lastPointerType !== 'mouse' && G && !G.over);
+  const touchGhost = !!(ghostHex && (lastPointerType !== 'mouse' || ghostLocked) && G && !G.over);
   $('btnPlace').classList.toggle('hidden', !touchGhost);
   $('btnCancel').classList.toggle('hidden', !touchGhost);
+  refreshHints();
   if (!G || G.over || !ghostHex) return;
   tutorial.event('ghost');
   const piece = G.queue[0];
@@ -898,7 +994,7 @@ function rebuildGhost() {
     mesh.castShadow = true;
     g.add(mesh);
     if (c.spec === 'rainbow') ghostRainbowMats.push(mat);
-    const ring = new THREE.Mesh(ghostRingGeo, res.ok ? ghostRingOk : ghostRingBad);
+    const ring = new THREE.Mesh(ghostRingGeo, !res.ok ? ghostRingBad : ghostLocked && lastPointerType === 'mouse' ? ghostRingLocked : ghostRingOk);
     ring.position.set(x, LAND_H + 0.03, z);
     g.add(ring);
     let spMat = null;
@@ -935,6 +1031,239 @@ function uniqueSpriteMat(id) {
   }
   return uniqueSprites[id];
 }
+
+// ---------------- Beste Drehung und beste Plätze ----------------
+// Vorhersage der Punkte für ein Teil an (q, r) in Drehung rot – ohne den Spielstand zu ändern.
+// Rückgabe: { pts, rank } oder null, wenn das Teil dort nicht passt
+function scorePlacement(piece, q, r, rot) {
+  const res = validate(piece, q, r, rot);
+  if (!res.ok) return null;
+  if (piece.kind === 'blueprint') {
+    // Baupläne bringen erst später Punkte: Plätze mit passenden Nachbarn bevorzugen
+    const own = new Set(res.cells.map((c) => key(c.q, c.r)));
+    let fit = 0, touch = 0;
+    for (const c of res.cells) for (let d = 0; d < 6; d++) {
+      const nk = key(c.q + DIRS[d][0], c.r + DIRS[d][1]);
+      if (own.has(nk)) continue;
+      const nb = G.cells.get(nk);
+      if (!nb || nb.type == null) continue;
+      touch++;
+      if (sideOf(nb, (d + 3) % 6) === c.spec) fit++;
+    }
+    return { pts: 0, rank: fit + touch * 0.1 };
+  }
+  const specs = res.cells.map((c) => (c.spec === 'rainbow' ? resolveRainbow(c) : c.spec));
+  const newKeys = new Set(res.cells.map((c) => key(c.q, c.r)));
+  const affected = new Set(newKeys);
+  for (const c of res.cells) for (const [nq, nr] of neighbors(c.q, c.r)) if (G.cells.get(key(nq, nr))?.type) affected.add(key(nq, nr));
+  const before = new Map();
+  for (const k of affected) { const cell = G.cells.get(k); before.set(k, cell && cell.type != null ? levelOf(cell) : 0); }
+  // vorübergehend einsetzen
+  const saved = [];
+  const bpTouched = new Set();
+  res.cells.forEach((c, i) => {
+    const k = key(c.q, c.r), ex = G.cells.get(k), spec = specs[i];
+    saved.push([k, ex]);
+    const cell = { q: c.q, r: c.r, seed: 0 };
+    if (Array.isArray(spec)) { cell.type = 'split'; cell.sides = spec; } else cell.type = spec;
+    if (piece.kind === 'unique') cell.uid = piece.uniqueId;
+    if (ex && ex.slot) bpTouched.add(ex.slot.bp);
+    G.cells.set(k, cell);
+  });
+  let pts = 0, external = 0, miss = 0, extra = 0;
+  try {
+    for (const c of res.cells) {
+      const cell = G.cells.get(key(c.q, c.r));
+      for (let d = 0; d < 6; d++) {
+        const nk = key(c.q + DIRS[d][0], c.r + DIRS[d][1]);
+        if (newKeys.has(nk)) continue;
+        const nb = G.cells.get(nk);
+        if (!nb || nb.type == null) continue;
+        external++;
+        const p = edgePoints(sideOf(cell, d), cell, sideOf(nb, (d + 3) % 6), nb);
+        pts += p;
+        if (!p) miss++;
+      }
+    }
+    if (external >= 2 && miss === 0) pts += PERFECT_BONUS;
+    for (const k of affected) {
+      const cell = G.cells.get(k);
+      if (!cell || cell.core) continue;
+      if (levelOf(cell) === 6 && (before.get(k) ?? 0) < 6) pts += CORE_BONUS;
+    }
+    for (const id of bpTouched) {
+      const bp = G.blueprints[id];
+      if (bp && bp.cells.every(([bq, br]) => G.cells.get(key(bq, br))?.type != null)) pts += T.supers.find((x) => x.id === bp.superId)?.bonus || 0;
+      else extra += 0.5; // Bauplan-Feld füllen ist auch ohne Punkte ein guter Zug
+    }
+  } finally {
+    for (const [k, ex] of saved) { if (ex) G.cells.set(k, ex); else G.cells.delete(k); }
+  }
+  return { pts, rank: pts + extra };
+}
+
+// Drehungen, die sich wirklich unterscheiden
+function rotationsOf(piece) {
+  if (piece.cells.length === 1 && !Array.isArray(piece.cells[0][2])) return [0];
+  return [0, 1, 2, 3, 4, 5];
+}
+// beste Drehung an (q, r); bei Gleichstand die aktuelle bzw. die nächstgelegene
+function bestRotation(piece, q, r, cur = 0) {
+  let best = null;
+  for (const rot of rotationsOf(piece)) {
+    const sc = scorePlacement(piece, q, r, rot);
+    if (!sc) continue;
+    const step = Math.min((rot - cur + 6) % 6, (cur - rot + 6) % 6);
+    if (!best || sc.rank > best.rank + 1e-9 || (Math.abs(sc.rank - best.rank) < 1e-9 && step < best.step)) best = { rot, step, ...sc };
+  }
+  if (best && rotationsOf(piece).length === 1) best.rot = cur;
+  return best;
+}
+
+// Teil optimal drehen (Doppeltippen/Doppelklick auf die Vorschau, Taste T). Ohne Vorschau: zum besten Platz springen
+function autoRotate() {
+  if (!G || G.over) return;
+  const piece = G.queue[0];
+  if (!ghostHex) {
+    const h = bestSpots()[0];
+    if (!h) { toast(t('noSpot')); return; }
+    ghostHex = [h.q, h.r];
+    G.rot = h.rot;
+    if (lastPointerType === 'mouse') { ghostLocked = true; lockHex = [...ghostHex]; lockTime = 0; }
+    rebuildGhost();
+    updateHUD({ spin: true });
+    sfx('hover');
+    return;
+  }
+  const best = bestRotation(piece, ghostHex[0], ghostHex[1], G.rot);
+  if (!best) {
+    const res = validate(piece, ghostHex[0], ghostHex[1], G.rot);
+    toast(res.reason || t('noFit'), 'err'); shakeGhost(); sfx('invalid'); haptic([18, 40, 18]);
+    return;
+  }
+  const changed = best.rot !== G.rot;
+  G.rot = best.rot;
+  rebuildGhost();
+  updateHUD({ spin: changed });
+  sfx(changed ? 'rotate' : 'hover');
+  haptic(changed ? [6, 30, 6] : 4);
+  const c = hexToWorld(ghostHex[0], ghostHex[1]);
+  fx.sparkle(c.x, LAND_H + 0.5, c.z, '#fde68a', changed ? 10 : 4, 0.6);
+  floatText(c.x, c.z, `${gi('perfect')}<span>${changed ? t('bestRot', { n: best.pts }) : t('alreadyBest')}</span>`, 'label');
+  tutorial.event('rotate');
+}
+
+// beste Plätze für das aktuelle Teil (gecacht, bis sich das Land oder das Teil ändert)
+let spotCache = { key: '', list: [] }, spotGen = 0;
+function bestSpots() {
+  if (!G || G.over || !G.queue[0]) return [];
+  const piece = G.queue[0];
+  const ck = spotGen + '|' + G.placed + '|' + G.cells.size + '|' + G.bpCounter + '|' + JSON.stringify(piece);
+  if (spotCache.key === ck) return spotCache.list;
+  const cand = new Set();
+  for (const c of G.cells.values()) {
+    if (c.type == null && piece.kind !== 'blueprint') cand.add(key(c.q, c.r));
+    if (c.type == null) continue;
+    for (const [nq, nr] of neighbors(c.q, c.r)) {
+      const k = key(nq, nr);
+      if (G.cells.has(k)) continue;
+      cand.add(k);
+      // mehrteilige Teile (Baupläne) dürfen auch eine Reihe weiter draußen ansetzen
+      if (piece.cells.length > 1) for (const [mq, mr] of neighbors(nq, nr)) if (!G.cells.has(key(mq, mr))) cand.add(key(mq, mr));
+    }
+  }
+  const list = [];
+  for (const k of cand) {
+    const [q, r] = parseKey(k);
+    const b = bestRotation(piece, q, r, 0);
+    if (b && b.rank > 0) list.push({ q, r, rot: b.rot, pts: b.pts, rank: b.rank });
+  }
+  list.sort((a, b) => b.rank - a.rank);
+  const top = list.length ? list[0].rank : 0;
+  // nur wirklich gute Plätze, höchstens vier (bei Baupläne nur der beste)
+  const bp = piece.kind === 'blueprint';
+  const out = list.filter((x) => x.rank >= Math.max(bp ? 0 : 0.5, top * 0.75)).slice(0, bp ? 1 : 4);
+  spotCache = { key: ck, list: out };
+  return out;
+}
+
+const hintRingGeo = hexRing(0.6, 0.86);
+const hintRingMat = new THREE.MeshBasicMaterial({ color: '#ffd45e', transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false });
+const hintFillMat = new THREE.MeshBasicMaterial({ color: '#ffd45e', transparent: true, opacity: 0.18, depthWrite: false, toneMapped: false });
+const hintLabelMats = {};
+function hintLabel(n) {
+  const k = String(n);
+  if (!hintLabelMats[k]) {
+    const cv = document.createElement('canvas');
+    cv.width = 128; cv.height = 64;
+    const ctx = cv.getContext('2d');
+    const grd = ctx.createLinearGradient(0, 8, 0, 56);
+    grd.addColorStop(0, '#ffe58a'); grd.addColorStop(1, '#f5b82e');
+    ctx.fillStyle = grd;
+    ctx.beginPath(); ctx.roundRect(10, 8, 108, 48, 24); ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.stroke();
+    ctx.fillStyle = '#5a3b00';
+    ctx.font = '800 36px Nunito, system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(n > 0 ? '+' + n : '★', 64, 34);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    // feste Bildschirmgröße: auch weit herausgezoomt lesbar
+    hintLabelMats[k] = new THREE.SpriteMaterial({ map: tex, depthWrite: false, depthTest: false, toneMapped: false, transparent: true, sizeAttenuation: false });
+  }
+  return hintLabelMats[k];
+}
+// Hervorhebung zeigen, solange noch keine Vorschau festgelegt ist
+function hintsWanted() {
+  if (!G || G.over || !settings.hints) return false;
+  if (!ghostHex) return true;
+  return lastPointerType === 'mouse' && !ghostLocked;
+}
+let hintsKey = '', hintClock = 0;
+function refreshHints() {
+  const want = hintsWanted();
+  const list = want ? bestSpots() : [];
+  const k = want ? spotCache.key : '';
+  if (k === hintsKey && (vis.hints != null) === want) return;
+  hintsKey = k;
+  if (vis.hints) { scene.remove(vis.hints); vis.hints = null; }
+  if (!list.length) return;
+  const g = new THREE.Group();
+  const blueprint = G.queue[0]?.kind === 'blueprint';
+  for (const h of list) {
+    const cells = blueprint ? placedCells(G.queue[0], h.q, h.r, h.rot) : [{ q: h.q, r: h.r }];
+    for (const c of cells) {
+      const { x, z } = hexToWorld(c.q, c.r);
+      const y = G.cells.has(key(c.q, c.r)) ? 0.08 : 0.025;
+      const fill = new THREE.Mesh(frontierFillGeo, hintFillMat);
+      fill.position.set(x, y, z);
+      const ring = new THREE.Mesh(hintRingGeo, hintRingMat);
+      ring.position.set(x, y + 0.005, z);
+      fill.renderOrder = ring.renderOrder = 2;
+      g.add(fill, ring);
+    }
+    if (!blueprint) {
+      const { x, z } = hexToWorld(h.q, h.r);
+      const sp = new THREE.Sprite(hintLabel(h.pts));
+      sp.scale.set(0.066, 0.033, 1);
+      sp.position.set(x, 0.6, z);
+      sp.userData.y = 0.6;
+      sp.renderOrder = 3;
+      g.add(sp);
+    }
+  }
+  scene.add(g);
+  vis.hints = g;
+}
+const hintAt = (q, r) => (hintsWanted() ? bestSpots().find((h) => h.q === q && h.r === r) : null);
+
+// Welche Bauplan-Felder kann das aktuelle Teil füllen?
+function slotFits(need) {
+  const piece = G?.queue[0];
+  if (!piece || piece.kind === 'blueprint' || piece.kind === 'unique') return false;
+  return piece.cells.some(([, , spec]) => spec === 'rainbow' || spec === need || (Array.isArray(spec) && spec.includes(need)));
+}
+const openSlotFits = () => !!G && [...G.cells.values()].some((c) => c.type == null && c.slot && slotFits(c.slot.need));
 
 let shakeT = 0;
 let ghostCenter = { x: 0, z: 0 };
@@ -1077,7 +1406,7 @@ function updateHUD(o = {}) {
   drawPiece($('next2'), G.queue[2], 0, T, { thumb: thumbCanvas });
   const cw = $('curWrap');
   if (o.spin || o.swap) { cw.classList.remove('spin', 'swap'); void cw.offsetWidth; cw.classList.add(o.spin ? 'spin' : 'swap'); }
-  $('curLabel').innerHTML = pieceLabel(G.queue[0]);
+  $('curLabel').innerHTML = pieceLabel(G.queue[0]) + (openSlotFits() ? `<span class="fitslot">${gi('blueprint')}${t('fitsSlot')}</span>` : '');
   $('btnUndo').classList.toggle('hidden', G.mode !== 'sandbox');
   $('btnUndo').disabled = !G.history.length;
 }
@@ -1140,6 +1469,39 @@ function startNew(gmode) {
   sfx('start');
   tutorial.maybeStart();
 }
+// Spielstand aus einer früheren Version des Landes: Kennungen auf die neuen umstellen
+function upgradeLegacy() {
+  const th = THEMES.find((x) => x.legacy?.id === G.themeId);
+  if (!th) return;
+  const L = th.legacy, sup = (id) => L.supers?.[id] || id, uni = (id) => L.uniques?.[id] || id;
+  G.themeId = th.id;
+  for (const bp of Object.values(G.blueprints)) bp.superId = sup(bp.superId);
+  for (const p of G.queue) {
+    if (p.kind === 'blueprint') p.superId = sup(p.superId);
+    if (p.kind === 'unique') p.uniqueId = uni(p.uniqueId);
+  }
+  for (const c of G.cells.values()) if (c.uid) c.uid = uni(c.uid);
+  G.uniquesGot = (G.uniquesGot || []).map(uni);
+  G.history = [];
+}
+// Sammlung und Bestwert eines alten Landes einmalig übernehmen
+function upgradeLegacyStore() {
+  for (const th of THEMES) {
+    const L = th.legacy;
+    if (!L) continue;
+    const oldColl = store.get('hexwelt-coll-' + L.id);
+    if (oldColl && !store.get('hexwelt-coll-' + th.id)) {
+      try {
+        const c = JSON.parse(oldColl);
+        const map = (arr, m) => [...new Set((arr || []).map((id) => m?.[id] || id))];
+        store.set('hexwelt-coll-' + th.id, JSON.stringify({ ...c, supers: map(c.supers, L.supers), uniques: map(c.uniques, L.uniques) }));
+      } catch { /* kaputte Daten ignorieren */ }
+    }
+    const oldBest = store.get('hexwelt-best-' + L.id);
+    if (oldBest && !store.get('hexwelt-best-' + th.id)) store.set('hexwelt-best-' + th.id, oldBest);
+  }
+}
+
 // Alte Spielstände: Baupläne, die es im Land nicht mehr gibt, sauber entfernen
 function migrateSave() {
   const known = (id) => T.supers.some((s) => s.id === id);
@@ -1160,6 +1522,7 @@ function continueSaved(gmode) {
   const s = store.get('hexwelt-save-' + gmode);
   if (!s) return;
   deserialize(s, false);
+  upgradeLegacy();
   applyTheme(getTheme(G.themeId));
   migrateSave();
   ghostHex = null;
@@ -1170,7 +1533,7 @@ function continueSaved(gmode) {
   menu.close();
   sfx('start');
 }
-function cancelGhost() { ghostHex = null; rebuildGhost(); }
+function cancelGhost() { ghostHex = null; ghostLocked = false; lockHex = null; rebuildGhost(); }
 
 // ---------------- Menü ----------------
 const menu = createMenu({
@@ -1349,6 +1712,7 @@ dom.addEventListener('pointermove', (e) => {
     // Maus ohne gedrückte Taste: Vorschau folgt
     if (e.pointerType === 'mouse' && !G.over && !anyOverlay()) {
       if (lastPointerType !== 'mouse') { lastPointerType = 'mouse'; tutorial.rerender(); }
+      if (ghostLocked) return;
       const h = hexAt(e.clientX, e.clientY);
       if (h && (!ghostHex || h[0] !== ghostHex[0] || h[1] !== ghostHex[1])) { ghostHex = h; rebuildGhost(); sfx('hover'); }
     }
@@ -1426,7 +1790,7 @@ function endPointer(e) {
 dom.addEventListener('pointerup', endPointer);
 dom.addEventListener('pointercancel', endPointer);
 dom.addEventListener('pointerleave', (e) => {
-  if (e.pointerType === 'mouse' && ghostHex && pointers.size === 0) { ghostHex = null; rebuildGhost(); }
+  if (e.pointerType === 'mouse' && ghostHex && !ghostLocked && pointers.size === 0) { ghostHex = null; rebuildGhost(); }
 });
 dom.addEventListener('contextmenu', (e) => e.preventDefault());
 dom.addEventListener('wheel', (e) => {
@@ -1437,13 +1801,39 @@ dom.addEventListener('wheel', (e) => {
   keepUnder(a, e.clientX, e.clientY);
 }, { passive: false });
 
+const DOUBLE_MS = 350;
+// Vorschau an einen Platz setzen; auf einem hervorgehobenen Platz gleich in der besten Drehung
+function showGhostAt(h, hint = hintAt(h[0], h[1])) {
+  ghostHex = h;
+  if (hint) G.rot = hint.rot;
+  rebuildGhost();
+  if (hint) updateHUD({ spin: true });
+}
 function handleTap(e) {
   if (G.over) return;
   const h = hexAt(e.clientX, e.clientY);
   if (!h) return;
-  if (e.pointerType === 'mouse') { ghostHex = h; tryPlace(); return; }
-  if (ghostHex && onGhost(e.clientX, e.clientY)) rotatePiece(1);
-  else { ghostHex = h; rebuildGhost(); sfx('hover'); haptic(5); }
+  // Zeitpunkt der Eingabe selbst (nicht der Verarbeitung) – Doppeltippen bleibt auch bei Rucklern erkennbar
+  const now = e.timeStamp || performance.now();
+  if (e.pointerType === 'mouse') {
+    // wie am Handy: 1. Klick hält die Vorschau fest, Doppelklick dreht optimal, Klick auf die Vorschau setzt
+    const onLocked = ghostLocked && ghostHex && onGhost(e.clientX, e.clientY);
+    if (onLocked && now - lockTime < DOUBLE_MS) { lockTime = 0; autoRotate(); return; }
+    if (onLocked) { tryPlace(); return; }
+    const hint = hintAt(h[0], h[1]);
+    ghostLocked = true; lockHex = h; lockTime = now;
+    showGhostAt(h, hint);
+    sfx('hover');
+    return;
+  }
+  if (ghostHex && onGhost(e.clientX, e.clientY)) {
+    // Doppeltippen auf die Vorschau: optimal drehen (einfaches Tippen dreht weiter)
+    // (das erste Tippen hat schon weitergedreht – die beste Drehung wird von der Drehung davor aus gesucht)
+    if (now - lastGhostTap < DOUBLE_MS) { lastGhostTap = 0; G.rot = rotBeforeTap; autoRotate(); return; }
+    lastGhostTap = now;
+    rotBeforeTap = G.rot;
+    rotatePiece(1);
+  } else { lastGhostTap = 0; showGhostAt(h); sfx('hover'); haptic(5); }
 }
 
 // iOS: Zoomen der ganzen Seite verhindern (sonst wird das HUD abgeschnitten)
@@ -1504,7 +1894,8 @@ window.addEventListener('keydown', (e) => {
   if (!G) return;
   const k = (a) => keyMatches(a, e);
   if ((e.ctrlKey || e.metaKey) && k('undo')) { e.preventDefault(); undo(); return; }
-  if (k('rotate')) rotatePiece(e.shiftKey ? -1 : 1);
+  if (k('autoRotate')) autoRotate();
+  else if (k('rotate')) rotatePiece(e.shiftKey ? -1 : 1);
   else if (k('rotateBack')) rotatePiece(-1);
   else if (k('camLeft')) rig.tAz += Math.PI / 6;
   else if (k('camRight')) rig.tAz -= Math.PI / 6;
@@ -1589,6 +1980,7 @@ function pollPad(dt) {
     if (edge(4)) rotatePiece(-1);
     if (edge(5) || edge(2)) rotatePiece(1);
     if (edge(3)) undo();
+    if (edge(10) || edge(11)) autoRotate();
     if (edge(9)) menu.open();
   }
   pad.prev = gp.buttons.map((b) => b.pressed);
@@ -1644,7 +2036,7 @@ renderer.setAnimationLoop(() => {
   if (hitstop > 0) { hitstop -= dt; gdt = 0; }
   updateAnims(gdt);
   fx.update(gdt);
-  if (ambient) ambient.update(dt, rig.target);
+  if (ambient) ambient.update(dt, rig.target, Math.max(1, rig.dist / 22));
   if (card3d && card3d.obj && !$('reward').classList.contains('hidden')) {
     card3d.obj.rotation.y += dt * 0.6;
     card3d.r.render(card3d.sc, card3d.cam);
@@ -1661,11 +2053,30 @@ renderer.setAnimationLoop(() => {
     vis.ghost.rotation.y = -twistVis;
     ghostRainbowMats.forEach((m) => m.color.setHSL((time * 0.4) % 1, 0.8, 0.7));
   }
-  for (const g of vis.bps.values()) for (const o of g.children) if (o.isSprite) o.position.y = o.userData.y + (settings.reduceMotion ? 0 : Math.sin(time * 2.5 + o.userData.bob) * 0.08);
-  gfx.frame(dt, rig.target);
+  for (const g of vis.bps.values()) for (const o of g.children) {
+    if (!o.isSprite) continue;
+    o.position.y = o.userData.y + (settings.reduceMotion ? 0 : Math.sin(time * 2.5 + o.userData.bob) * 0.08);
+    if (o.userData.need) {
+      // Bauplan-Feld: passt das aktuelle Teil hinein? Dann groß und pulsierend, sonst blass
+      const fit = slotFits(o.userData.need);
+      const op = fit ? 1 : 0.32;
+      o.material.opacity += (op - o.material.opacity) * Math.min(1, dt * 8);
+      const sc = fit ? 0.66 * (1 + (settings.reduceMotion ? 0 : Math.sin(time * 5) * 0.08)) : 0.5;
+      o.scale.set(sc, sc, 1);
+    }
+  }
+  if ((hintClock += dt) > 0.25) { hintClock = 0; refreshHints(); }
+  if (vis.hints) {
+    const pulse = settings.reduceMotion ? 0.5 : 0.5 + Math.sin(time * 3.5) * 0.5;
+    hintRingMat.opacity = 0.65 + pulse * 0.35;
+    hintFillMat.opacity = 0.16 + pulse * 0.18;
+    for (const o of vis.hints.children) if (o.isSprite) o.position.y = o.userData.y + (settings.reduceMotion ? 0 : Math.sin(time * 2.5) * 0.05);
+  }
+  gfx.frame(dt, rig.target, rig.dist);
 });
 
 // ---------------- Start ----------------
+upgradeLegacyStore();
 applySetting();
 applyQuality();
 onlineState();
@@ -1695,5 +2106,9 @@ window.hexwelt = {
   validate: (q, r, rot) => validate(G.queue[0], q, r, rot),
   reward() { const u = grantUnique(); updateHUD(); showRewardCard(u); },
   placeAt(q, r, rot = 0) { G.rot = rot; ghostHex = [q, r]; tryPlace(); },
+  get ghost() { return ghostHex ? [...ghostHex] : null; },
+  bestSpots: () => bestSpots(),
+  bestRotation: (q, r) => (G ? bestRotation(G.queue[0], q, r, G.rot) : null),
+  score: (q, r, rot) => (G ? scorePlacement(G.queue[0], q, r, rot) : null),
   thumbs: () => thumbs,
 };

@@ -71,6 +71,9 @@ export function skyEnvironment(pmrem, sky = {}) {
   return tex;
 }
 
+// Wolkendecke unter der Welt: groß genug, auch weit herausgezoomt
+const CLOUD_W = 900;
+
 export function createGfx(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -105,6 +108,7 @@ export function createGfx(container) {
     scene.background?.dispose?.();
     scene.background = gradientTexture([[0, sky.horizon], [0.45, sky.mid], [1, sky.top]]);
     scene.fog = new THREE.Fog(sky.fog, 34, 90);
+    viewDist = -1;
     sun.color.set(sky.sun); fill.color.set(sky.fill); rim.color.set(sky.rim);
     envTex?.dispose();
     envTex = skyEnvironment(pmrem, sky);
@@ -121,9 +125,9 @@ export function createGfx(container) {
     const layers = [{ y: -1.8, o: 0.32, rep: 7, sp: 0.004 }, { y: -4.5, o: 0.3, rep: 5, sp: 0.0025 }, { y: -9, o: 0.42, rep: 3.5, sp: 0.0012 }].slice(0, tier.clouds);
     layers.forEach((L, i) => {
       const tex = cloudTexture(i + 3);
-      tex.repeat.set(L.rep, L.rep);
+      tex.repeat.set(L.rep * CLOUD_W / 260, L.rep * CLOUD_W / 260);
       cloudTex.push(tex);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(260, 260).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, opacity: L.o, depthWrite: false }));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(CLOUD_W, CLOUD_W).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, opacity: L.o, depthWrite: false }));
       m.position.y = L.y;
       m.renderOrder = -10 + i;
       m.userData.sp = L.sp;
@@ -202,8 +206,27 @@ export function createGfx(container) {
   window.addEventListener('resize', sizeAll);
 
   const camFwd = new THREE.Vector3();
-  function frame(dt, target) {
-    sun.position.set(target.x + 10, 22, target.z + 8);
+  // Sichtweite an den Kamera-Abstand anpassen (weit rauszoomen)
+  let viewDist = -1;
+  function fitView(dist) {
+    if (Math.abs(dist - viewDist) < 0.5) return;
+    viewDist = dist;
+    if (scene.fog) { scene.fog.near = Math.max(34, dist * 1.15 + 14); scene.fog.far = Math.max(90, dist * 2.6 + 50); }
+    const far = Math.max(220, dist * 3.2 + 160);
+    if (Math.abs(camera.far - far) > 1) { camera.far = far; camera.updateProjectionMatrix(); }
+    // Schattenbereich wächst mit (in Stufen, damit die Schattenkarte nicht ständig neu passt)
+    const ext = Math.max(20, Math.ceil((dist * 0.85) / 5) * 5);
+    const sc = sun.shadow.camera;
+    if (sc.right !== ext) {
+      Object.assign(sc, { left: -ext, right: ext, top: ext, bottom: -ext, near: 1, far: 60 + ext * 2.4 });
+      sc.updateProjectionMatrix();
+    }
+  }
+  const SUN_DIR = new THREE.Vector3(10, 22, 8).normalize();
+  function frame(dt, target, dist = 16) {
+    fitView(dist);
+    const sunD = 26 + Math.max(0, sun.shadow.camera.right - 20);
+    sun.position.set(target.x + SUN_DIR.x * sunD, SUN_DIR.y * sunD, target.z + SUN_DIR.z * sunD);
     sun.target.position.copy(target);
     fill.position.set(target.x - 12, 9, target.z - 7);
     fill.target.position.copy(target);
@@ -212,7 +235,7 @@ export function createGfx(container) {
     rim.target.position.copy(target);
     for (const c of clouds) {
       c.position.x = target.x; c.position.z = target.z;
-      c.material.map.offset.set(target.x / 260 * c.material.map.repeat.x + performance.now() * c.userData.sp * 0.001, -target.z / 260 * c.material.map.repeat.y);
+      c.material.map.offset.set(target.x / CLOUD_W * c.material.map.repeat.x + performance.now() * c.userData.sp * 0.001, -target.z / CLOUD_W * c.material.map.repeat.y);
     }
     if (flash.intensity > 0.01) flash.intensity *= Math.exp(-dt * 5); else flash.intensity = 0;
     if (composer) composer.render(dt); else renderer.render(scene, camera);

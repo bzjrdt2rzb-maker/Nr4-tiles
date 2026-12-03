@@ -112,8 +112,47 @@ function snowflakeLayers() {
   ];
 }
 
+// Kreis als Pfad
+const circ = (x, y, r) => `M${f(x - r)} ${f(y)}a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0Z`;
+
+// Margerite: fünf Blütenblätter, gelbe Mitte, Stiel mit Blatt
+function flowerLayers() {
+  let petals = '', shade = '';
+  for (let i = 0; i < 5; i++) {
+    const a = (i * 72 - 90) * Math.PI / 180;
+    const x = 12 + Math.cos(a) * 3.9, y = 9.4 + Math.sin(a) * 3.9;
+    petals += circ(x, y, 2.9);
+    if (Math.cos(a) > 0.2) shade += circ(x, y, 2.9);
+  }
+  return [
+    { d: 'M12 12.5v9.2', tone: 'dark', w: 2 },
+    { d: 'M12 18.6c-1.2-2.6-3.6-3.4-5.8-3 .6 2.2 3 3.6 5.8 3Z', tone: 'dark' },
+    { d: petals, tone: 'base' },
+    { d: shade, tone: 'light' },
+    { d: circ(12, 9.4, 2.4), tone: 'glow' },
+    { d: 'M10.9 8.6a1.3 1.3 0 0 1 1.1-.7', tone: 'hi', w: 0.9 },
+  ];
+}
+
+// Mitternachtssonne: Scheibe mit Strahlen
+function sunLayers() {
+  let rays = '';
+  for (let i = 0; i < 8; i++) {
+    const a = (i * 45) * Math.PI / 180;
+    rays += `M${f(12 + Math.cos(a) * 6.6)} ${f(12 + Math.sin(a) * 6.6)}L${f(12 + Math.cos(a) * 9.8)} ${f(12 + Math.sin(a) * 9.8)}`;
+  }
+  return [
+    { d: rays, tone: 'dark', w: 3.2 },
+    { d: rays, tone: 'base', w: 1.9 },
+    { d: circ(12, 12, 5.2), tone: 'glow' },
+    { d: 'M9.4 10.2a3 3 0 0 1 2.2-1.6', tone: 'hi', w: 1.2 },
+  ];
+}
+
 export const GLYPHS = {
   snowflake: snowflakeLayers(),
+  flower: flowerLayers(),
+  sun: sunLayers(),
   pine: [
     { d: 'M10.4 18.5h3.2v3.5h-3.2z', tone: 'dark' },
     { d: 'M12 1.8 6.6 8.6h2.7L5.6 13.6h3.2L4.6 19.2h14.8l-4.2-5.6h3.2l-3.7-5h2.7Z', tone: 'base' },

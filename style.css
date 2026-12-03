@@ -137,6 +137,9 @@ button { font: inherit; color: inherit; }
 .label { padding: var(--s1) var(--s3); font-size: 1rem; max-width: 16rem; text-align: right; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s1) var(--s2); }
 .label:empty { display: none; }
 .label .mult { display: inline-flex; align-items: center; gap: 0.125rem; padding: 0 0.375rem; border-radius: var(--r-pill); background: rgb(251 191 36 / 0.16); color: var(--gold-300); white-space: nowrap; }
+.label .fitslot { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.0625rem 0.5rem; border-radius: var(--r-pill); background: rgb(253 224 138 / 0.18); color: var(--gold-300); font-size: 0.875rem; white-space: nowrap; animation: fitPulse 1.6s ease-in-out infinite; }
+@keyframes fitPulse { 50% { background: rgb(253 224 138 / 0.34); } }
+.reduce-motion .label .fitslot { animation: none; }
 .tchip { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
 .tchip .hexbg { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%); background: linear-gradient(160deg, color-mix(in srgb, var(--c) 70%, white), var(--c) 55%, color-mix(in srgb, var(--c) 70%, black)); }
 .tchip .hexbg .ti { width: 1.05rem; height: 1.05rem; }
