@@ -1890,7 +1890,7 @@ function gameOver() {
 // ---------------- Auto-Bau ----------------
 // Das Spiel setzt selbst: Vorschau zeigt kurz den gewählten Platz in bester Drehung, dann wird gesetzt.
 // Pause jederzeit (Knopf, Taste P, Controller Back) – jede eigene Eingabe übernimmt ebenfalls wieder.
-const AUTO_SPEEDS = [1, 2, 4];
+const AUTO_SPEEDS = [1, 2, 4, 8, 16];
 const auto = { on: false, speed: AUTO_SPEEDS.includes(Number(store.get('hexwelt-auto-speed'))) ? Number(store.get('hexwelt-auto-speed')) : 1, t: 0, target: null, wait: 0, claim: 0 };
 let autoPlacing = false;
 function setAuto(on, quiet = false) {
@@ -1942,12 +1942,12 @@ function autoTick(dt) {
   if (!G || G.over || !$('menu').classList.contains('hidden')) { setAuto(false, true); return; }
   if (!$('reward').classList.contains('hidden')) {
     // einzigartiges Feld: kurz zeigen, dann selbst einsammeln
-    if ((auto.claim += dt) > 0.5 + 1.8 / auto.speed) { auto.claim = 0; closeReward(); auto.t = Math.max(auto.t, 0.3); }
+    if ((auto.claim += dt) > (0.5 + 1.8) / auto.speed) { auto.claim = 0; closeReward(); auto.t = Math.max(auto.t, 0.3); }
     return;
   }
   auto.claim = 0;
   if (anyOverlay()) return;
-  if (auto.wait > 0) { auto.wait -= dt; return; }
+  if (auto.wait > 0) { auto.wait -= dt * auto.speed; return; }
   if ((auto.t -= dt * auto.speed) > 0) return;
   if (!auto.target) {
     // zielen: Vorschau an den besten Platz in bester Drehung
@@ -1962,8 +1962,10 @@ function autoTick(dt) {
     sfx('hover');
     autoFollow(s.q, s.r);
     auto.t = 0.7;
-  } else {
-    // setzen
+    if (auto.speed < 8) return;
+  }
+  {
+    // setzen (ab 8× im selben Bild wie das Zielen, damit es auch bei wenigen Bildern pro Sekunde schnell geht)
     const s = auto.target;
     auto.target = null;
     ghostHex = [s.q, s.r];
@@ -2667,7 +2669,7 @@ renderer.setAnimationLoop(() => {
   updateAnims(gdt);
   updateMorphs(dt);
   if (moving || anims.length || morphs.length) gfx.shadowsDirty();
-  autoTick(dt);
+  autoTick(Math.min(rawDt, 0.25));   // Auto-Bau läuft nach der Uhr, auch wenn die Bildrate sinkt
   fx.update(gdt);
   if (ambient) ambient.update(dt, rig.target, Math.max(1, rig.dist / 22));
   detailUniforms.uTime.value += dt * (settings.reduceMotion ? 0.3 : 1);

@@ -732,7 +732,7 @@ const desertAir = makeAmbient([
 
 export default {
   id: 'wueste',
-  name: 'Wüste & Oase',
+  name: 'Ägypten',
   blurb: 'Dünen, Palmen, Lehmstädte',
   badge: ['#fde68a', '#d97706', '#7c2d12'],
   glyph: 'palm',
@@ -780,7 +780,7 @@ export default {
     '#d8b25a': [0.3, 1, 0],
   },
   en: {
-    name: 'Desert & Oasis',
+    name: 'Egypt',
     blurb: 'Dunes, palms, mud-brick towns',
     terrains: { dune: 'Dunes', oasis: 'Palm grove', town: 'Mud-brick town', steppe: 'Steppe', spring: 'Spring lake', mesa: 'Mesa' },
     clusters: { dune: 'Sea of sand', oasis: 'Great oasis', town: 'Medina', steppe: 'Wide steppe', spring: 'Oasis lake', mesa: 'Canyon land' },

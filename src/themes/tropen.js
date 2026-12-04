@@ -681,7 +681,7 @@ const tropicAir = makeAmbient([
 
 export default {
   id: 'tropen',
-  name: 'Tropische Inseln',
+  name: 'Französisch-Polynesien',
   blurb: 'Lagunen, Palmen, Dschungel',
   badge: ['#a7f3d0', '#0d9488', '#134e4a'],
   glyph: 'coconut',
@@ -727,7 +727,7 @@ export default {
     '#3cc0c4': [0.1, 0, 0], '#2f8a8a': [0.1, 0, 0], '#cfeef0': [0.15, 0, 0.15], '#e8c25a': [0.3, 1, 0], '#d8b25a': [0.3, 1, 0],
   },
   en: {
-    name: 'Tropical Islands',
+    name: 'French Polynesia',
     blurb: 'Lagoons, palms, jungle',
     terrains: { beach: 'Beach', jungle: 'Jungle', huts: 'Stilt village', plantation: 'Plantation', lagoon: 'Lagoon', peak: 'Basalt peak' },
     clusters: { beach: 'Dream beach', jungle: 'Rainforest', huts: 'Island village', plantation: 'Great plantation', lagoon: 'Blue lagoon', peak: 'Volcanic ridge' },

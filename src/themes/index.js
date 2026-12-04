@@ -4,8 +4,9 @@ import mittelmeer from './mittelmeer.js';
 import japan from './japan.js';
 import wueste from './wueste.js';
 import tropen from './tropen.js';
+import kanada from './kanada.js';
 
-export const THEMES = [skandinavien, mittelmeer, japan, wueste, tropen];
+export const THEMES = [skandinavien, mittelmeer, japan, wueste, tropen, kanada];
 
 // Auch alte Kennungen (z. B. "winter" aus früheren Versionen) finden ihr Land
 export const getTheme = (id) => THEMES.find((t) => t.id === id || t.legacy?.id === id) || THEMES[0];

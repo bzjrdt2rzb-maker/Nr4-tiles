@@ -1582,7 +1582,7 @@ function warmAir(scene, opts = {}) {
 
 export default {
   id: 'mittelmeer',
-  name: 'Mittelmeer',
+  name: 'Italien',
   blurb: 'Oliven, Lavendel, türkises Meer',
   badge: ['#fcd9a5', '#d9772f', '#8a3b1d'],
   glyph: 'amphora',
@@ -1639,7 +1639,7 @@ export default {
     '#eeeae2': [0.35, 0, 0],
   },
   en: {
-    name: 'Mediterranean',
+    name: 'Italy',
     blurb: 'Olives, lavender, turquoise sea',
     terrains: { wheat: 'Wheat field', olive: 'Olive grove', village: 'Village', sea: 'Sea', rock: 'Limestone', lavender: 'Lavender' },
     clusters: { wheat: 'Sea of wheat', olive: 'Ancient grove', village: 'Old town', sea: 'Blue bay', rock: 'Massif', lavender: 'Sea of lavender' },
