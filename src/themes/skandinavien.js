@@ -1111,6 +1111,526 @@ function buildReindeerCamp(b, pts, rng) {
   }
 }
 
+// ---------- weitere Speziallandschaften: je Feldart zwei ----------
+
+// Stange zwischen zwei Punkten (Seile, Streben, Masten); form 'cyl6' rund, 'box' kantig
+function rod(b, color, x1, y1, z1, x2, y2, z2, th, form = 'cyl6') {
+  const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, len = Math.hypot(dx, dy, dz);
+  if (len < 1e-5) return;
+  b.add(form, color, x1, y1, z1, th, len, th, Math.atan2(dz, -dx), 0, Math.acos(Math.max(-1, Math.min(1, dy / len))));
+}
+// Achse einer Reihe von Feldern: Richtung, Normale, Punkt bei (t entlang, o quer)
+function lineAxis(pts) {
+  const a = pts[0], e = pts[pts.length - 1];
+  const ang = Math.atan2(e.z - a.z, e.x - a.x);
+  const ux = Math.cos(ang), uz = Math.sin(ang), nx = -uz, nz = ux;
+  const P = (t, o = 0) => ({ x: ux * t + nx * o, z: uz * t + nz * o });
+  const along = (p) => p.x * ux + p.z * uz;
+  return { ang, ry: -ang, P, along, t0: along(a), t1: along(e) };
+}
+function gull(b, x, y, z, ry) {
+  for (const s of [-1, 1]) { const p = loc(x, z, ry, s * 0.045, 0); b.add('box', '#ffffff', p.x, y, p.z, 0.1, 0.01, 0.035, ry, 0, s * 0.35); }
+}
+
+// Lachsfarm im Fjord: runde Netzgehege mit Laufring, Futterkahn mit Silo, Arbeitsboot, springende Lachse
+function buildSalmonFarm(b, pts, rng) {
+  const top = pts[0].top;
+  for (const p of pts) {
+    const cx = p.x * 0.92, cz = p.z * 0.92, R = 0.44, n = 18;
+    b.add('cyl8', '#1f3f5a', cx, top - 0.006, cz, R * 2 - 0.06, 0.012, R * 2 - 0.06);
+    for (let k = 0; k < n; k++) {
+      const a1 = (k / n) * Math.PI * 2, a2 = ((k + 1) / n) * Math.PI * 2;
+      const x1 = cx + Math.cos(a1) * R, z1 = cz + Math.sin(a1) * R, x2 = cx + Math.cos(a2) * R, z2 = cz + Math.sin(a2) * R;
+      segment(b, x1, z1, x2, z2, top - 0.015, 0.07, 0.05, '#2f3136');
+      segment(b, x1, z1, x2, z2, top + 0.15, 0.018, 0.018, '#5a5f6a');
+      if (k % 2 === 0) b.add('cyl6', '#5a5f6a', x1, top, z1, 0.022, 0.16, 0.022);
+    }
+    for (let j = 0; j < 2; j++) {
+      const [x, z] = inHex(rng, R * 0.55);
+      b.add('sphere', '#c8d3dc', cx + x, top + 0.06 + rng() * 0.1, cz + z, 0.05, 0.04, 0.13, rng() * 6, 0.5);
+    }
+  }
+  // Futterkahn in der Mitte
+  const ry = 0.5;
+  b.add('box', '#2f3136', 0, top - 0.05, 0, 0.52, 0.11, 0.34, ry);
+  b.add('box', '#f2f4f6', 0, top + 0.06, 0, 0.52, 0.05, 0.34, ry);
+  { const p = loc(0, 0, ry, -0.12, 0); b.add('box', '#3f6bd9', p.x, top + 0.11, p.z, 0.2, 0.17, 0.24, ry); b.add('box', '#b9d3e6', p.x, top + 0.2, p.z, 0.205, 0.05, 0.2, ry); }
+  { const p = loc(0, 0, ry, 0.13, 0); b.add('cyl8', '#e6e9ee', p.x, top + 0.11, p.z, 0.17, 0.28, 0.17); b.add('cone8', '#e6e9ee', p.x, top + 0.39, p.z, 0.17, 0.06, 0.17); }
+  // Arbeitsboot und Möwen
+  const m = { x: (pts[0].x + pts[1].x) * 0.65, z: (pts[0].z + pts[1].z) * 0.65 };
+  boat(b, rng, m.x, top, m.z, rng() * 6);
+  for (let i = 0; i < 4; i++) { const [x, z] = inHex(rng, 1.1); gull(b, x, top + 0.75 + rng() * 0.35, z, rng() * 6); }
+}
+
+// Schrägseilbrücke über den Fjord: zwei Pylone, Seilfächer, Fahrbahn mit Autos, Fähre darunter
+function buildFjordBridge(b, pts, rng) {
+  const top = pts[0].top;
+  const { ry, P, along, t0: a0, t1: a1 } = lineAxis(pts);
+  const t0 = a0 - 0.8, t1 = a1 + 0.8, dy = top + 0.74, W = 0.21;
+  const deck = P((t0 + t1) / 2);
+  b.add('box', '#d9d4c7', deck.x, dy, deck.z, t1 - t0, 0.08, W * 2 + 0.08, ry);
+  b.add('box', '#4a4d55', deck.x, dy + 0.08, deck.z, t1 - t0, 0.012, W * 2 - 0.04, ry);
+  for (let t = t0 + 0.2; t < t1 - 0.1; t += 0.32) { const p = P(t); b.add('box', '#f4f1ea', p.x, dy + 0.093, p.z, 0.14, 0.004, 0.022, ry); }
+  for (const o of [-W, W]) { const s = P(t0, o), f = P(t1, o); segment(b, s.x, s.z, f.x, f.z, dy + 0.08, 0.022, 0.05, '#f2f4f6'); }
+  // Endpfeiler auf Felsen
+  for (const t of [t0 + 0.25, t1 - 0.25]) {
+    const p = P(t);
+    b.add('box', '#bdb7ab', p.x, top - 0.05, p.z, 0.22, dy - top + 0.05, W * 2 + 0.02, ry);
+    for (let i = 0; i < 3; i++) { const [x, z] = inHex(rng, 0.3); b.add('rock', pick(rng, ['#8a9099', '#7d848c']), p.x + x, top, p.z + z, 0.35, 0.22, 0.3, rng() * 6); }
+  }
+  // Pylone mit Seilfächern
+  const H = dy + 1.45;
+  for (const pp of [pts[1], pts[pts.length - 2]]) {
+    const t = along(pp);
+    for (const s of [-1, 1]) {
+      const base = P(t, s * (W + 0.2)), tp = P(t, s * (W + 0.03));
+      rod(b, '#d9d4c7', base.x, top - 0.05, base.z, tp.x, H, tp.z, 0.1, 'box');
+    }
+    const c = P(t);
+    b.add('box', '#d9d4c7', c.x, dy - 0.12, c.z, 0.12, 0.12, (W + 0.17) * 2, ry);
+    b.add('box', '#d9d4c7', c.x, H - 0.3, c.z, 0.1, 0.09, (W + 0.06) * 2, ry);
+    b.add('cyl8', '#bdb7ab', c.x, top - 0.06, c.z, 0.34, 0.1, (W + 0.3) * 2, ry);
+    for (const s of [-1, 1]) for (let k = 0; k < 4; k++) for (const dir of [-1, 1]) {
+      const td = t + dir * (0.3 + k * 0.3);
+      if (td < t0 + 0.1 || td > t1 - 0.1) continue;
+      const hp = P(t, s * (W + 0.04)), dp = P(td, s * W);
+      rod(b, '#e6e9ee', hp.x, H - 0.06 - k * 0.07, hp.z, dp.x, dy + 0.1, dp.z, 0.014);
+    }
+    b.add('sphere', '#d94a4a', P(t, W + 0.04).x, H + 0.03, P(t, W + 0.04).z, 0.05);
+  }
+  // Autos
+  for (let i = 0; i < 4; i++) {
+    const t = t0 + 0.5 + rng() * (t1 - t0 - 1), o = (i % 2 ? 1 : -1) * 0.09, p = P(t, o);
+    b.add('box', pick(rng, ['#d94a4a', '#3f6bd9', '#f2f4f6', '#2f3136', '#f2c14e']), p.x, dy + 0.09, p.z, 0.17, 0.05, 0.08, ry);
+    b.add('box', '#b9d3e6', p.x, dy + 0.14, p.z, 0.09, 0.035, 0.07, ry);
+  }
+  // Küstenfähre unter der Brücke (quer zur Fahrbahn)
+  const f = P((a0 + a1) / 2, 0.15), fr = ry;
+  b.add('box', '#2f3136', f.x, top - 0.05, f.z, 0.24, 0.12, 0.9, fr);
+  b.add('box', '#f2f4f6', f.x, top + 0.07, f.z, 0.22, 0.12, 0.6, fr);
+  b.add('box', '#b9d3e6', f.x, top + 0.13, f.z, 0.225, 0.035, 0.5, fr);
+  { const c = loc(f.x, f.z, fr, 0, -0.12); b.add('cyl8', '#c94a3a', c.x, top + 0.19, c.z, 0.08, 0.14, 0.08); }
+  for (let i = 1; i < 4; i++) { const w = loc(f.x, f.z, fr, 0, -0.45 - i * 0.18); b.add('box', '#e8f6ff', w.x, top - 0.005, w.z, 0.1 + i * 0.07, 0.012, 0.1, fr); }
+  gull(b, deck.x + 0.4, dy + 0.9, deck.z - 0.5, 1.2);
+}
+
+// Hanseviertel am Kai (wie Bryggen): schmale Holzhäuser mit Giebel zum Hafen, Kai mit Fässern, Boote
+function buildWharf(b, pts, rng) {
+  const top = pts[0].top;
+  const { ry, P, t0: a0, t1: a1 } = lineAxis(pts);
+  const t0 = a0 - 0.62, t1 = a1 + 0.62, tm = (t0 + t1) / 2;
+  { const p = P(tm, 0.64); b.add('box', '#3d79b0', p.x, top - 0.03, p.z, t1 - t0 - 0.1, 0.04, 0.4, ry); }
+  { const p = P(tm, 0.3); b.add('box', '#8a6244', p.x, top, p.z, t1 - t0 - 0.1, 0.03, 0.26, ry); }
+  for (let t = t0 + 0.1; t < t1 - 0.1; t += 0.36) { const p = P(t, 0.44); b.add('cyl6', '#5a3d28', p.x, top - 0.08, p.z, 0.04, 0.14, 0.04); }
+  const cols = ['#9b2f24', '#d9a441', '#eeeae0', '#a8392b', '#f0d98a', '#c8642c', '#9b2f24', '#eeeae0', '#d9a441'];
+  let t = t0 + 0.06, i = 0;
+  while (t < t1 - 0.32) {
+    const w = 0.34 + rng() * 0.07, h = 0.42 + rng() * 0.22, d = 0.6;
+    const c = P(t + w / 2, -0.16);
+    b.add('box', cols[i % cols.length], c.x, top, c.z, w - 0.02, h, d, ry);
+    b.add('roof', pick(rng, ['#3f444c', '#8c3b2e', '#2f3136', '#8c3b2e']), c.x, top + h, c.z, w * 1.02, Math.min(0.34, w * 0.9), d * 1.04, ry);
+    // Fenster im Giebel und den Geschossen, Ladeluke mit Kranbalken
+    const floors = h > 0.52 ? 3 : 2;
+    for (let f = 0; f < floors; f++) for (const lx of [-0.09, 0.09]) {
+      const g = loc(c.x, c.z, ry, lx * w * 2.4, d / 2 + 0.006);
+      const y = top + 0.08 + f * (h - 0.12) / floors;
+      b.add('box', TRIM, g.x, y - 0.01, g.z, 0.07, 0.09, 0.01, ry);
+      b.add('box', rng() < 0.3 ? '#ffd45e' : '#b9d3e6', g.x, y, g.z, 0.05, 0.065, 0.014, ry);
+    }
+    const hb = loc(c.x, c.z, ry, 0, d / 2 + 0.05);
+    b.add('box', '#5a3d28', hb.x, top + h + 0.08, hb.z, 0.03, 0.03, 0.12, ry);
+    const dr = loc(c.x, c.z, ry, 0, d / 2 + 0.006);
+    b.add('box', '#3b3330', dr.x, top, dr.z, 0.08, 0.14, 0.012, ry);
+    t += w; i++;
+  }
+  // Fässer, Kisten, Leute auf dem Kai
+  for (let k = 0; k < 6; k++) {
+    const p = P(t0 + 0.3 + rng() * (t1 - t0 - 0.6), 0.25 + rng() * 0.1);
+    if (k < 3) b.add('cyl8', '#8a6244', p.x, top + 0.03, p.z, 0.08, 0.1, 0.08);
+    else person(b, p.x, top + 0.03, p.z, rng, 0.8);
+  }
+  rowboat(b, rng, P(t0 + 0.6, 0.66).x, top - 0.01, P(t0 + 0.6, 0.66).z, ry + Math.PI / 2 - 0.2);
+  sailboat(b, rng, P(t1 - 0.8, 0.66).x, top - 0.01, P(t1 - 0.8, 0.66).z, ry + Math.PI / 2 + 0.1, 0.8);
+  // Hang mit Bäumen dahinter
+  for (let k = 0; k < 5; k++) { const p = P(t0 + 0.3 + k * (t1 - t0 - 0.6) / 4, -0.68); birch(b, p.x, top, p.z, 0.55 + rng() * 0.2, rng); }
+}
+
+// Opernhaus am Wasser: weißes, begehbares Schrägdach bis zum Becken, Glasfoyer unter der hohen Kante, Bühnenturm
+function buildOpera(b, pts, rng) {
+  const top = pts[0].top, w = pts[0];
+  const ry = -Math.atan2(w.z, w.x); // lokal +x zeigt zum Becken
+  const L = (lx, lz) => loc(0, 0, ry, lx, lz);
+  let p = L(-0.2, 0);
+  b.add('box', '#eeeae0', p.x, top, p.z, 1.7, 0.16, 1.5, ry);
+  // Schrägdach: steigt vom Becken weg an
+  const tilt = 0.3, sc = -0.15;
+  p = L(sc, 0);
+  b.add('box', '#f7f8fa', p.x, top + 0.4, p.z, 1.5, 0.05, 1.32, ry, 0, -tilt);
+  const roofY = (lx) => top + 0.45 - (lx - sc) * Math.tan(tilt);
+  // Glasfoyer unter der hohen Kante, Lamellen davor
+  p = L(-0.7, 0);
+  b.add('box', '#b9d3e6', p.x, top + 0.16, p.z, 0.5, 0.36, 1.2, ry);
+  for (let k = -5; k <= 5; k++) { const q = L(-0.955, k * 0.11); b.add('box', '#e6e9ee', q.x, top + 0.16, q.z, 0.02, 0.36, 0.02, ry); }
+  p = L(-0.28, 0);
+  b.add('box', '#e6e9ee', p.x, top + 0.16, p.z, 0.35, 0.22, 1.2, ry);
+  // Bühnenturm mit Lamellen
+  p = L(-0.5, -0.32);
+  b.add('box', '#cfd5da', p.x, top + 0.16, p.z, 0.42, 0.72, 0.44, ry);
+  for (let k = -3; k <= 3; k++) { const q = loc(p.x, p.z, ry, -0.215, k * 0.055); b.add('box', '#b8bec4', q.x, top + 0.2, q.z, 0.012, 0.66, 0.025, ry); }
+  // Leute auf dem Dach
+  for (let k = 0; k < 7; k++) {
+    const lx = -0.75 + rng() * 1.25, lz = (rng() - 0.5) * 1.1;
+    if (lx < -0.25 && lx > -0.75 && lz < -0.05 && lz > -0.6) continue; // nicht im Bühnenturm
+    const q = L(lx, lz);
+    person(b, q.x, roofY(lx) - 0.01, q.z, rng, 0.65);
+  }
+  // Becken mit schwimmender Glasskulptur
+  const pc = { x: w.x * 0.92, z: w.z * 0.92 };
+  b.add('cyl8', '#3d79b0', pc.x, top + 0.006, pc.z, 1.1, 0.02, 1.0, ry);
+  for (let k = 0; k < 3; k++) {
+    const q = loc(pc.x, pc.z, ry, 0.15 + (rng() - 0.5) * 0.2, (k - 1) * 0.16);
+    b.add('box', pick(rng, ['#cdeeff', '#e6f7ff', '#bfe6ff']), q.x, top + 0.01, q.z, 0.18, 0.14, 0.012, ry + (rng() - 0.5) * 1.2, (rng() - 0.5) * 0.5, (rng() - 0.5) * 0.6);
+  }
+  for (const q of pts.slice(1)) { birch(b, q.x * 1.15, top, q.z * 1.15, 0.6, rng); birch(b, q.x * 1.1 + 0.25, top, q.z * 1.1 - 0.2, 0.5, rng); }
+}
+
+// Seilbahn: Talstation, Stütze, Gipfelstation auf dem Fels, rote Gondeln am Seil
+function buildCableCar(b, pts, rng) {
+  const a = pts[0], m = pts[1], e = pts[pts.length - 1], top = a.top;
+  const { ry, ang } = lineAxis(pts);
+  const nx = -Math.sin(ang), nz = Math.cos(ang);
+  // Gipfel mit Schneeflecken
+  b.add('rock', '#8f979f', e.x, top + 0.3, e.z, 1.35, 1.45, 1.3, rng() * 6);
+  b.add('rock', '#9aa1a9', e.x + 0.35, top + 0.1, e.z - 0.3, 0.8, 0.8, 0.8, rng() * 6);
+  b.add('rock', '#7d848c', e.x - 0.3, top + 0.05, e.z + 0.35, 0.7, 0.6, 0.7, rng() * 6);
+  b.add('sphere', '#f4f8fb', e.x - 0.15, top + 0.88, e.z + 0.12, 0.45, 0.14, 0.4);
+  const sy = top + 0.98;
+  b.add('box', '#7d848c', e.x, sy - 0.1, e.z, 0.5, 0.12, 0.42, ry);
+  b.add('box', '#e6e9ee', e.x, sy, e.z, 0.44, 0.26, 0.36, ry);
+  b.add('box', '#b9d3e6', e.x, sy + 0.12, e.z, 0.445, 0.07, 0.365, ry);
+  b.add('box', '#3f444c', e.x, sy + 0.26, e.z, 0.5, 0.04, 0.42, ry);
+  // Talstation
+  b.add('box', '#9b2f24', a.x, top, a.z, 0.5, 0.3, 0.4, ry);
+  b.add('roof', '#3f444c', a.x, top + 0.3, a.z, 0.56, 0.16, 0.46, ry + Math.PI / 2);
+  b.add('box', '#ffd45e', loc(a.x, a.z, ry, 0, 0.205).x, top + 0.12, loc(a.x, a.z, ry, 0, 0.205).z, 0.2, 0.08, 0.01, ry);
+  // Stütze
+  const y0 = top + 0.34, y1 = sy + 0.2;
+  const cy = (y0 + y1) / 2 + 0.02;
+  for (const s of [-1, 1]) for (const f of [-1, 1]) {
+    const bp = loc(m.x, m.z, ry, f * 0.12, s * 0.12);
+    rod(b, '#5a5f6a', bp.x, top, bp.z, m.x + nx * s * 0.04, cy, m.z + nz * s * 0.04, 0.035, 'box');
+  }
+  b.add('box', '#5a5f6a', m.x, cy, m.z, 0.06, 0.05, 0.3, ry);
+  // Seile (zwei, leicht durchhängend) und Gondeln
+  const ropeAt = (f, s) => {
+    const x = a.x + (e.x - a.x) * f + nx * s * 0.07, z = a.z + (e.z - a.z) * f + nz * s * 0.07;
+    const g = f < 0.5 ? f / 0.5 : (f - 0.5) / 0.5, ya = f < 0.5 ? y0 : cy, yb = f < 0.5 ? cy : y1;
+    return { x, y: ya + (yb - ya) * g - Math.sin(g * Math.PI) * 0.05, z };
+  };
+  for (const s of [-1, 1]) for (let k = 0; k < 8; k++) {
+    const p1 = ropeAt(k / 8, s), p2 = ropeAt((k + 1) / 8, s);
+    rod(b, '#2f3136', p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, 0.012);
+  }
+  for (const [f, s] of [[0.3, 1], [0.72, -1]]) {
+    const p = ropeAt(f, s);
+    rod(b, '#5a5f6a', p.x, p.y - 0.14, p.z, p.x, p.y, p.z, 0.012);
+    b.add('box', '#d94a4a', p.x, p.y - 0.28, p.z, 0.15, 0.15, 0.13, ry);
+    b.add('box', '#b9d3e6', p.x, p.y - 0.2, p.z, 0.155, 0.05, 0.135, ry);
+    b.add('box', '#3f444c', p.x, p.y - 0.14, p.z, 0.12, 0.015, 0.1, ry);
+  }
+  // Wald und Wanderer im Tal
+  for (const [x, z] of placeSpread(rng, 5, 0.3, 0.7)) if (Math.hypot(x, z) > 0.35) pine(b, a.x + x, top, a.z + z, 0.5 + rng() * 0.25, rng, GREENS, null);
+  for (const [x, z] of placeSpread(rng, 3, 0.35, 0.6)) if (Math.hypot(x, z) > 0.3) pine(b, m.x + x, top, m.z + z, 0.45 + rng() * 0.2, rng, GREENS, null);
+  person(b, m.x + 0.3, top, m.z + 0.2, rng, 0.8);
+}
+
+// Felszunge (wie Trolltunga): schroffes Felsmassiv, waagrecht hinausragende Platte über einem Bergsee, Wanderer
+function buildRockTongue(b, pts, rng) {
+  const top = pts[0].top, lake = pts[pts.length - 1], m = mid(pts), s = pts[0];
+  b.add('cyl8', '#3d79b0', lake.x, top + 0.008, lake.z, 1.4, 0.02, 1.3);
+  for (let i = 0; i < 5; i++) { const a = rng() * Math.PI * 2; b.add('rock', pick(rng, ['#8a9099', '#7d848c']), lake.x + Math.cos(a) * 0.72, top, lake.z + Math.sin(a) * 0.66, 0.32, 0.2, 0.26, rng() * 6); }
+  // Massiv aus großen, überlappenden Felsblöcken
+  const ph = 0.78;
+  const rocks = ['#8f979f', '#9aa1a9', '#7d848c', '#a3a9ae'];
+  for (const p of [s, m]) {
+    b.add('rock', pick(rng, rocks), p.x, top + ph * 0.42, p.z, 1.05, ph * 1.1, 1.0, rng() * 6);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + rng() * 0.4, r = 0.38 + rng() * 0.12;
+      const hh = ph * (0.75 + rng() * 0.3);
+      b.add('rock', pick(rng, rocks), p.x + Math.cos(a) * r, top + hh * 0.42, p.z + Math.sin(a) * r, 0.55 + rng() * 0.2, hh, 0.5 + rng() * 0.2, rng() * 6);
+    }
+    for (let i = 0; i < 2; i++) { const [x, z] = inHex(rng, 0.3); b.add('sphere', '#f4f8fb', p.x + x, top + ph * 0.97, p.z + z, 0.3, 0.06, 0.22, rng() * 6); }
+    const [x, z] = inHex(rng, 0.3); b.add('sphere', '#8a9b6c', p.x + x, top + ph * 0.95, p.z + z, 0.34, 0.07, 0.28, rng() * 6);
+  }
+  { const c = { x: (s.x + m.x) / 2, z: (s.z + m.z) / 2 }; b.add('rock', pick(rng, rocks), c.x, top + ph * 0.38, c.z, 0.8, ph * 0.95, 0.7, rng() * 6); }
+  // Felszunge Richtung See, leicht ansteigend
+  const dir = Math.atan2(lake.z - m.z, lake.x - m.x), ry = -dir;
+  const tg = loc(m.x, m.z, ry, 0.95, 0);
+  b.add('box', '#9aa1a9', tg.x, top + ph - 0.1, tg.z, 1.0, 0.1, 0.3, ry, 0, 0.06);
+  { const u = loc(m.x, m.z, ry, 0.62, 0); b.add('rock', '#7d848c', u.x, top + ph - 0.2, u.z, 0.42, 0.22, 0.34, ry); }
+  const tip = loc(m.x, m.z, ry, 1.38, 0);
+  person(b, tip.x, top + ph + 0.02, tip.z, rng, 0.75, '#e07b39');
+  b.add('box', '#e07b39', tip.x - 0.035, top + ph + 0.17, tip.z, 0.02, 0.12, 0.02, 0, 0, 0.5);
+  // Wanderer und Steinmännchen auf dem Massiv
+  cairn(b, s.x + 0.15, top + ph * 0.95, s.z + 0.1, 0.9);
+  person(b, s.x - 0.2, top + ph * 0.92, s.z - 0.15, rng, 0.7);
+  person(b, m.x - 0.1, top + ph * 0.95, m.z + 0.15, rng, 0.7);
+}
+
+// Feuerwachturm im Wald: hoher Holzturm mit Kanzel, Försterhütte, Brennholz, dichter Tannenwald
+function buildFireTower(b, pts, rng) {
+  const top = pts[0].top, H = 1.55, wb = 0.44, wt = 0.2;
+  const legs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (const [sx, sz] of legs) rod(b, '#6b4a33', sx * wb / 2, top, sz * wb / 2, sx * wt / 2, top + H, sz * wt / 2, 0.045, 'box');
+  for (let k = 0; k < 5; k++) {
+    const f1 = k / 5, f2 = (k + 1) / 5, y1 = top + H * f1, y2 = top + H * f2;
+    const w1 = wb + (wt - wb) * f1, w2 = wb + (wt - wb) * f2;
+    for (let i = 0; i < 4; i++) {
+      const [ax, az] = legs[i], [bx, bz] = legs[(i + 1) % 4];
+      rod(b, '#7a5a3c', ax * w2 / 2, y2, az * w2 / 2, bx * w2 / 2, y2, bz * w2 / 2, 0.022, 'box');
+      if (k < 4) rod(b, '#7a5a3c', ax * w1 / 2, y1, az * w1 / 2, bx * w2 / 2, y2, bz * w2 / 2, 0.016, 'box');
+    }
+  }
+  // Leiter
+  rod(b, '#8a6244', 0.0, top, wb / 2 + 0.1, 0.0, top + H, wt / 2 + 0.02, 0.05, 'box');
+  // Kanzel
+  const y = top + H;
+  b.add('box', '#6b4a33', 0, y, 0, 0.38, 0.04, 0.38);
+  b.add('box', '#9b2f24', 0, y + 0.04, 0, 0.32, 0.1, 0.32);
+  b.add('box', '#b9d3e6', 0, y + 0.14, 0, 0.3, 0.1, 0.3);
+  for (const [sx, sz] of legs) b.add('box', TRIM, sx * 0.155, y + 0.04, sz * 0.155, 0.025, 0.21, 0.025);
+  b.add('cone4', '#3f444c', 0, y + 0.25, 0, 0.5, 0.2, 0.5, Math.PI / 4);
+  b.add('cyl6', '#5a5f6a', 0, y + 0.43, 0, 0.012, 0.2, 0.012);
+  b.add('box', '#d94a4a', 0.04, y + 0.57, 0, 0.08, 0.05, 0.01);
+  // Försterhütte und Brennholz
+  const h = pts[0], hp = { x: h.x * 0.85, z: h.z * 0.85 }, hry = -Math.atan2(h.z, h.x) + Math.PI / 2;
+  nordHouse(b, hp.x, top, hp.z, 0.4, 0.3, 0.22, hry, '#9b2f24', '#6f8f45', rng);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3 - i; j++) {
+    const lx = 0.25 + (j + i * 0.5) * 0.05, y = top + 0.025 + i * 0.045;
+    const q1 = loc(hp.x, hp.z, hry, lx, -0.12), q2 = loc(hp.x, hp.z, hry, lx, 0.12);
+    rod(b, '#a07850', q1.x, y, q1.z, q2.x, y, q2.z, 0.05);
+  }
+  segment(b, hp.x * 0.5, hp.z * 0.5, hp.x * 0.85, hp.z * 0.85, top + 0.002, 0.1, 0.006, '#b3a385');
+  // Wald
+  for (const p of pts) for (const [x, z] of placeSpread(rng, 9, 0.24, 0.7)) {
+    const X = p.x + x, Z = p.z + z;
+    if (Math.hypot(X, Z) < 0.45 || Math.hypot(X - hp.x, Z - hp.z) < 0.38) continue;
+    pine(b, X, top, Z, 0.55 + rng() * 0.45, rng, ['#2e7d6a', '#276b45', '#3a8f6e', '#1f5f45'], null);
+  }
+}
+
+// Biberdamm am Waldbach: aufgestauter Teich mit Biberburg, Damm aus Ästen, angenagte Stümpfe, Biber
+function buildBeaverDam(b, pts, rng) {
+  const top = pts[0].top, a = pts[0], e = pts[pts.length - 1];
+  const { ry, P, along } = lineAxis(pts);
+  const ta = along(a), te = along(e);
+  // Teich auf dem ersten Feld
+  const pc = P(ta + 0.05);
+  b.add('cyl8', '#3d79b0', pc.x, top + 0.006, pc.z, 1.5, 0.02, 1.25, ry);
+  // Bach mäandert vom Damm bis zum Ende
+  const td = ta + 0.75;
+  let prev = null;
+  for (let k = 0; k <= 12; k++) {
+    const f = k / 12, t = td + (te + 0.9 - td) * f, q = P(t, Math.sin(f * Math.PI * 2.2) * 0.2);
+    if (prev) segment(b, prev.x, prev.z, q.x, q.z, top + 0.004, 0.18 - f * 0.04, 0.015, '#3d79b0');
+    prev = q;
+  }
+  // Damm quer zum Bach
+  for (let i = 0; i < 12; i++) {
+    const o1 = -0.38 + rng() * 0.15, o2 = 0.23 + rng() * 0.15, tt = td + (rng() - 0.5) * 0.1, y = top + 0.02 + (i % 4) * 0.035;
+    const p1 = P(tt + (rng() - 0.5) * 0.06, o1), p2 = P(tt + (rng() - 0.5) * 0.06, o2);
+    rod(b, pick(rng, ['#6b4a33', '#7a5a3c', '#5a3d28']), p1.x, y, p1.z, p2.x, y + (rng() - 0.5) * 0.04, p2.z, 0.035);
+  }
+  { const q = P(td); b.add('sphere', '#5b4a3a', q.x, top + 0.04, q.z, 0.2, 0.08, 0.7, ry); }
+  // Biberburg im Teich
+  const lp = P(ta - 0.25, -0.2);
+  b.add('cone8', '#5b4a3a', lp.x, top, lp.z, 0.62, 0.3, 0.55);
+  for (let i = 0; i < 12; i++) {
+    const a1 = rng() * Math.PI * 2, r1 = 0.1 + rng() * 0.15;
+    const x1 = lp.x + Math.cos(a1) * r1, z1 = lp.z + Math.sin(a1) * r1, y1 = top + 0.27 - r1 * 0.8;
+    rod(b, pick(rng, ['#6b4a33', '#7a5a3c']), x1, y1, z1, x1 + Math.cos(a1) * 0.22, top + 0.02, z1 + Math.sin(a1) * 0.22, 0.025);
+  }
+  // Biber: einer am Ufer, einer schwimmt mit Bugwelle
+  const beaver = (x, z, r) => {
+    b.add('sphere', '#6e4a2f', x, top + 0.07, z, 0.13, 0.1, 0.18, r);
+    const hd = loc(x, z, r, 0, 0.1);
+    b.add('sphere', '#5e3b26', hd.x, top + 0.09, hd.z, 0.08, 0.07, 0.08, r);
+    const tl = loc(x, z, r, 0, -0.14);
+    b.add('box', '#3b2a1e', tl.x, top + 0.02, tl.z, 0.07, 0.015, 0.12, r);
+  };
+  beaver(P(td + 0.15, 0.4).x, P(td + 0.15, 0.4).z, ry + 1.2);
+  const sw = P(ta + 0.2, 0.3);
+  b.add('sphere', '#5e3b26', sw.x, top + 0.02, sw.z, 0.08, 0.05, 0.1, ry);
+  for (let i = 1; i < 4; i++) { const w = P(ta + 0.2 + i * 0.07, 0.3 + i * 0.05 * (i % 2 ? 1 : -1)); b.add('box', '#e8f6ff', w.x, top + 0.012, w.z, 0.06 + i * 0.04, 0.004, 0.02, ry + (i % 2 ? 0.5 : -0.5)); }
+  // angenagte Stümpfe und ein gefällter Stamm
+  for (let i = 0; i < 4; i++) {
+    const q = P(td + 0.2 + rng() * 0.9, (rng() < 0.5 ? -1 : 1) * (0.35 + rng() * 0.2));
+    b.add('cyl6', '#efece4', q.x, top, q.z, 0.07, 0.08, 0.07);
+    b.add('cone6', '#c9a77a', q.x, top + 0.08, q.z, 0.065, 0.06, 0.065);
+  }
+  { const q = P(td + 0.5, -0.45); rod(b, '#efece4', q.x, top + 0.035, q.z, q.x + 0.55, top + 0.035, q.z + 0.2, 0.06); }
+  // Wald drumherum
+  for (const p of pts.slice(1)) for (const [x, z] of placeSpread(rng, 7, 0.26, 0.72)) {
+    const X = p.x + x, Z = p.z + z;
+    const s = (along({ x: X, z: Z }));
+    const o = X * -Math.sin(-ry) + Z * Math.cos(-ry);
+    const oc = Math.sin(((s - td) / (te + 0.9 - td)) * Math.PI * 2.2) * 0.2;
+    if (Math.abs(o - oc) < 0.3) continue;
+    if (rng() < 0.3) birch(b, X, top, Z, 0.55 + rng() * 0.2, rng);
+    else pine(b, X, top, Z, 0.55 + rng() * 0.4, rng, GREENS, null);
+  }
+  birch(b, P(ta - 0.2, 0.62).x, top, P(ta - 0.2, 0.62).z, 0.6, rng);
+}
+
+// Eisangeln auf dem zugefrorenen See: Eislöcher, bunte Fischerhütten, Angler auf Hockern, Tretschlitten
+function buildIceFishing(b, pts, rng) {
+  const top = pts[0].top;
+  b.add('cyl8', '#dff1ff', 0, top + 0.004, 0, 2.7, 0.025, 2.5, rng() * 6);
+  for (let i = 0; i < 6; i++) { const a = rng() * Math.PI * 2; b.add('cyl8', '#e8f6ff', Math.cos(a) * 0.6, top + 0.03, Math.sin(a) * 0.55, 0.5, 0.004, 0.05, rng() * 6); }
+  const hcols = ['#d94a4a', '#3f6bd9', '#f2c14e', '#3f8a55'];
+  pts.forEach((p, i) => {
+    const x = p.x * 0.62, z = p.z * 0.62, r = -Math.atan2(p.z, p.x) + Math.PI / 2;
+    b.add('box', hcols[i % hcols.length], x, top + 0.03, z, 0.28, 0.22, 0.24, r);
+    b.add('roof', WHITE, x, top + 0.25, z, 0.32, 0.12, 0.28, r);
+    const d = loc(x, z, r, 0, -0.125); b.add('box', '#3b3330', d.x, top + 0.03, d.z, 0.08, 0.14, 0.01, r);
+    const c = loc(x, z, r, 0.08, 0.05); b.add('cyl6', '#5a5f6a', c.x, top + 0.3, c.z, 0.03, 0.09, 0.03);
+    for (let k = 0; k < 2; k++) b.add('sphere', '#e6e9ee', c.x + k * 0.04, top + 0.44 + k * 0.09, c.z, 0.05 + k * 0.025);
+  });
+  // Angler zwischen den Hütten
+  const angs = pts.map((p) => Math.atan2(p.z, p.x)).sort((u, v) => u - v);
+  const spots = angs.map((u, i) => { const v = angs[(i + 1) % angs.length] + (i === angs.length - 1 ? Math.PI * 2 : 0); return (u + v) / 2; });
+  spots.push(null);
+  for (const a of spots) {
+    const r = a == null ? 0 : 0.62, hx = a == null ? 0.05 : Math.cos(a) * r, hz = a == null ? -0.05 : Math.sin(a) * r;
+    b.add('cyl8', '#f5faff', hx, top + 0.028, hz, 0.2, 0.012, 0.2);
+    b.add('cyl8', '#1f3f5a', hx, top + 0.034, hz, 0.11, 0.006, 0.11);
+    const fa = rng() * Math.PI * 2, px = hx + Math.cos(fa) * 0.17, pz = hz + Math.sin(fa) * 0.17;
+    b.add('box', '#6b4a33', px, top + 0.03, pz, 0.08, 0.06, 0.08);
+    person(b, px, top + 0.09, pz, rng, 0.75);
+    rod(b, '#2f3136', px + (hx - px) * 0.25, top + 0.2, pz + (hz - pz) * 0.25, hx, top + 0.26, hz, 0.012);
+    rod(b, '#c8d3dc', hx, top + 0.04, hz, hx, top + 0.26, hz, 0.004);
+  }
+  kicksled(b, 0.35, top + 0.03, 0.3, 0.7);
+  for (const p of pts) for (let i = 0; i < 2; i++) { const [x, z] = inHex(rng, 0.25); pine(b, p.x * 1.3 + x, top, p.z * 1.3 + z, 0.45 + rng() * 0.2, rng); }
+}
+
+// Polar-Forschungsstation: Radarkuppeln, Stelzenbau, Funkmast mit Abspannseilen, Pistenraupe, Fahnen
+function buildPolarStation(b, pts, rng) {
+  const top = pts[0].top, s = pts[0], m = mid(pts), e = pts[pts.length - 1];
+  const ry = -Math.atan2(e.z - s.z, e.x - s.x);
+  // Stelzenbau
+  for (const lx of [-0.36, 0, 0.36]) for (const lz of [-0.13, 0.13]) { const p = loc(m.x, m.z, ry, lx, lz); b.add('cyl6', '#5a5f6a', p.x, top, p.z, 0.04, 0.2, 0.04); }
+  b.add('box', '#d94a4a', m.x, top + 0.2, m.z, 0.92, 0.28, 0.36, ry);
+  b.add('box', '#f2f4f6', m.x, top + 0.32, m.z, 0.925, 0.04, 0.365, ry);
+  b.add('box', '#5a5f6a', m.x, top + 0.48, m.z, 0.94, 0.03, 0.38, ry);
+  for (let k = -3; k <= 3; k++) { const p = loc(m.x, m.z, ry, k * 0.12, 0.185); b.add('box', '#ffd45e', p.x, top + 0.36, p.z, 0.06, 0.06, 0.01, ry); }
+  { const p1 = loc(m.x, m.z, ry, 0.78, 0), p2 = loc(m.x, m.z, ry, 0.47, 0); rod(b, '#5a5f6a', p1.x, top, p1.z, p2.x, top + 0.2, p2.z, 0.08, 'box'); }
+  // Radarkuppeln
+  b.add('cyl8', '#e6e9ee', s.x, top, s.z, 0.5, 0.28, 0.5);
+  b.add('sphere', '#f7f8fa', s.x, top + 0.3, s.z, 0.58);
+  { const q = loc(s.x, s.z, ry, -0.1, 0.55); b.add('cyl8', '#e6e9ee', q.x, top, q.z, 0.3, 0.16, 0.3); b.add('sphere', '#f7f8fa', q.x, top + 0.17, q.z, 0.34); }
+  // Funkmast mit Abspannseilen
+  const mx = e.x, mz = e.z, MH = 1.45;
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; rod(b, '#d94a4a', mx + Math.cos(a) * 0.1, top, mz + Math.sin(a) * 0.1, mx + Math.cos(a) * 0.03, top + MH, mz + Math.sin(a) * 0.03, 0.025, 'box'); }
+  for (let k = 1; k < 7; k++) { const y = top + (MH * k) / 7, w = 0.1 - (0.07 * k) / 7; b.add('cyl6', k % 2 ? '#f2f4f6' : '#d94a4a', mx, y, mz, w * 2, 0.05, w * 2); }
+  b.add('sphere', '#ff9a2b', mx, top + MH + 0.03, mz, 0.06);
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.5; rod(b, '#5a5f6a', mx, top + MH * 0.8, mz, mx + Math.cos(a) * 0.65, top, mz + Math.sin(a) * 0.65, 0.008); }
+  // Pistenraupe und Fahnen
+  const v = loc(m.x, m.z, ry, 0.1, -0.55), vr = ry + 0.4;
+  for (const lz of [-0.09, 0.09]) { const q = loc(v.x, v.z, vr, 0, lz); b.add('box', '#2f3136', q.x, top, q.z, 0.34, 0.07, 0.06, vr); }
+  b.add('box', '#e0954a', v.x, top + 0.06, v.z, 0.3, 0.1, 0.22, vr);
+  { const q = loc(v.x, v.z, vr, -0.04, 0); b.add('box', '#e0954a', q.x, top + 0.16, q.z, 0.16, 0.1, 0.2, vr); b.add('box', '#b9d3e6', q.x, top + 0.18, q.z, 0.165, 0.05, 0.205, vr); }
+  for (let i = 0; i < 3; i++) {
+    const q = loc(s.x, s.z, ry, 0.45 + i * 0.13, -0.45);
+    b.add('cyl6', '#c8d3dc', q.x, top, q.z, 0.015, 0.42, 0.015);
+    b.add('box', pick(rng, ['#3f6bd9', '#d94a4a', '#f2c14e', '#3f8a55']), q.x + 0.05, top + 0.34, q.z, 0.1, 0.07, 0.008, ry);
+  }
+  // Spuren im Schnee
+  segment(b, s.x, s.z, m.x, m.z, top + 0.003, 0.1, 0.004, '#cad9ea');
+  segment(b, m.x, m.z, e.x, e.z, top + 0.003, 0.1, 0.004, '#cad9ea');
+  person(b, e.x - 0.35, top, e.z + 0.25, rng, 0.8, '#e0954a');
+}
+
+// Bockwindmühle (wie auf Öland): Holzkasten auf Bock, Flügelkreuz, Steert
+function postMill(b, x, y, z, ry, s, spin) {
+  for (const [lx, lz] of [[-0.16, -0.16], [0.16, -0.16], [0.16, 0.16], [-0.16, 0.16]]) { const p = loc(x, z, ry, lx * s, lz * s); rod(b, '#6b4a33', p.x, y, p.z, x, y + 0.3 * s, z, 0.035 * s, 'box'); }
+  b.add('box', '#5a3d28', x, y, z, 0.07 * s, 0.34 * s, 0.07 * s, ry);
+  b.add('box', '#7a4b2a', x, y + 0.3 * s, z, 0.3 * s, 0.42 * s, 0.4 * s, ry);
+  b.add('roof', '#5a3d28', x, y + 0.72 * s, z, 0.34 * s, 0.17 * s, 0.44 * s, ry);
+  const d = loc(x, z, ry, 0, -0.205 * s); b.add('box', '#3b3330', d.x, y + 0.32 * s, d.z, 0.08 * s, 0.14 * s, 0.01 * s, ry);
+  const h = loc(x, z, ry, 0, 0.23 * s), hy = y + 0.6 * s;
+  b.add('sphere', '#3b3330', h.x, hy, h.z, 0.06 * s);
+  for (let i = 0; i < 4; i++) {
+    const a = spin + (i * Math.PI) / 2;
+    b.add('box', '#5a3d28', h.x, hy, h.z, 0.025 * s, 0.56 * s, 0.025 * s, ry, 0, a);
+    const o = loc(h.x, h.z, ry, 0, 0.012 * s);
+    b.add('box', '#e8e2d4', o.x, hy, o.z, 0.11 * s, 0.44 * s, 0.008 * s, ry, 0, a);
+  }
+  const tl = loc(x, z, ry, 0, -0.2 * s), tg = loc(x, z, ry, 0, -0.62 * s);
+  rod(b, '#6b4a33', tg.x, y, tg.z, tl.x, y + 0.34 * s, tl.z, 0.03 * s, 'box');
+  rod(b, '#6b4a33', tg.x, y + 0.02, tg.z, d.x, y + 0.32 * s, d.z, 0.06 * s, 'box');
+}
+function buildPostMills(b, pts, rng) {
+  const top = pts[0].top;
+  const { ry, P, along } = lineAxis(pts);
+  pts.forEach((p, i) => { const q = P(along(p), 0.05); postMill(b, q.x, top, q.z, ry, 1.15 - (i % 2) * 0.12, 0.3 + i * 0.5); });
+  // Steinmauer (Trockenmauer) entlang der Reihe
+  const t0 = along(pts[0]) - 0.7, t1 = along(pts[pts.length - 1]) + 0.7;
+  for (let t = t0; t < t1; t += 0.13) { const q = P(t, -0.8 + (rng() - 0.5) * 0.03); b.add('rock', pick(rng, ['#9aa1a9', '#8a9099', '#a7adb3']), q.x, top + 0.04, q.z, 0.16, 0.1, 0.13, rng() * 6); }
+  // Feldweg, Schafe, Blumen
+  { const s = P(t0, 0.55), f = P(t1, 0.55); segment(b, s.x, s.z, f.x, f.z, top + 0.002, 0.14, 0.006, ROAD); }
+  for (let i = 0; i < 5; i++) { const q = P(t0 + 0.3 + rng() * (t1 - t0 - 0.6), i % 2 ? 0.72 : -0.5); sheep(b, q.x, top, q.z, rng() * 6, 0.9); }
+  for (let i = 0; i < 24; i++) { const p = pick(rng, pts); const [x, z] = inHex(rng, 0.7); b.add('sphere', pick(rng, ['#f2d04a', '#ffffff', '#d46aa8', '#7d5aa6']), p.x + x, top + 0.03, p.z + z, 0.035); }
+}
+
+// Fjordpferde-Koppel: falbfarbene Pferde mit zweifarbiger Mähne, Zaun, Stall, Siloballen, Reiterin
+function fjordHorse(b, x, y, z, ry, s) {
+  const body = '#c9a26b', dark = '#3b3330', light = '#efe3c6';
+  const P = (lx, lz) => loc(x, z, ry, lx * s, lz * s);
+  let p = P(0, 0); b.add('box', body, p.x, y + 0.2 * s, p.z, 0.16 * s, 0.16 * s, 0.4 * s, ry);
+  for (const [lx, lz] of [[-0.05, -0.15], [0.05, -0.15], [-0.05, 0.15], [0.05, 0.15]]) { p = P(lx, lz); b.add('box', body, p.x, y + 0.05 * s, p.z, 0.045 * s, 0.17 * s, 0.045 * s, ry); b.add('box', dark, p.x, y, p.z, 0.05 * s, 0.06 * s, 0.05 * s, ry); }
+  const n1 = P(0, 0.15), n2 = P(0, 0.27);
+  rod(b, body, n1.x, y + 0.3 * s, n1.z, n2.x, y + 0.48 * s, n2.z, 0.09 * s, 'box');
+  const h2 = P(0, 0.38);
+  rod(b, body, n2.x, y + 0.47 * s, n2.z, h2.x, y + 0.36 * s, h2.z, 0.075 * s, 'box');
+  const m1 = P(0, 0.13), m2 = P(0, 0.26);
+  rod(b, light, m1.x, y + 0.37 * s, m1.z, m2.x, y + 0.54 * s, m2.z, 0.04 * s, 'box');
+  rod(b, dark, m1.x, y + 0.385 * s, m1.z, m2.x, y + 0.555 * s, m2.z, 0.015 * s, 'box');
+  const t1 = P(0, -0.2), t2 = P(0, -0.25);
+  rod(b, dark, t1.x, y + 0.34 * s, t1.z, t2.x, y + 0.12 * s, t2.z, 0.045 * s, 'box');
+}
+function buildHorsePaddock(b, pts, rng) {
+  const top = pts[0].top;
+  // Zaun entlang der Hülle aller Felder (mit Tor)
+  const R = (a) => Math.max(...pts.map((p) => p.x * Math.cos(a) + p.z * Math.sin(a))) + 0.5;
+  const n = 26, posts = [];
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, r = R(a); posts.push([Math.cos(a) * r, Math.sin(a) * r]); }
+  posts.forEach(([x, z], i) => {
+    b.add('cyl6', '#6b4a33', x, top, z, 0.04, 0.22, 0.04);
+    if (i === 3) return; // Tor
+    const [x2, z2] = posts[(i + 1) % n];
+    for (const y of [0.1, 0.19]) segment(b, x, z, x2, z2, top + y, 0.02, 0.025, '#e8e2d4');
+  });
+  // Stall
+  const st = pts[0], sp = { x: st.x * 0.95, z: st.z * 0.95 }, sry = -Math.atan2(st.z, st.x) + Math.PI / 2;
+  nordHouse(b, sp.x, top, sp.z, 0.62, 0.36, 0.26, sry, '#9b2f24', '#3f444c', rng);
+  // Siloballen und Heuraufe
+  for (let i = 0; i < 3; i++) {
+    const q1 = loc(sp.x, sp.z, sry, -0.42 + i * 0.16, -0.32), q2 = loc(sp.x, sp.z, sry, -0.42 + i * 0.16, -0.46);
+    rod(b, '#f2f4f6', q1.x, top + 0.075, q1.z, q2.x, top + 0.075, q2.z, 0.15, 'cyl8');
+  }
+  b.add('cyl8', '#cdb46a', 0, top, 0, 0.32, 0.14, 0.32);
+  b.add('cyl8', '#6b4a33', 0, top + 0.12, 0, 0.36, 0.03, 0.36);
+  // Pferde, Fohlen, Reiterin
+  const spots = placeSpread(rng, 6, 0.55, 1.2).filter(([x, z]) => Math.hypot(x, z) > 0.35 && Math.hypot(x - sp.x, z - sp.z) > 0.55);
+  spots.slice(0, 5).forEach(([x, z], i) => fjordHorse(b, x, top, z, rng() * 6, i === 4 ? 0.65 : 1.05));
+  const rp = spots[5] || [0.5, -0.5];
+  const rr = rng() * 6;
+  fjordHorse(b, rp[0], top, rp[1], rr, 1.05);
+  person(b, rp[0], top + 0.34, rp[1], rng, 0.75, '#2e5fa8');
+  for (let i = 0; i < 20; i++) { const p = pick(rng, pts); const [x, z] = inHex(rng, 0.7); b.add('sphere', pick(rng, ['#f2d04a', '#ffffff', '#d46aa8']), p.x + x, top + 0.03, p.z + z, 0.03); }
+}
+
 // Formen der Baupläne
 const TRI = [[0, 0], [1, 0], [0, 1]];
 const LINE3 = [[-1, 0], [0, 0], [1, 0]];
@@ -1145,6 +1665,19 @@ const LANDMARKS = [
   L('stoneship', 'Schiffssetzung', LINE3, 'meadow', buildStoneShip),
   L('turffarm', 'Grasdach-Hof', BENT, 'meadow', buildTurfFarm),
   L('windfarm', 'Windpark', RHOMB, 'meadow', buildWindfarm),
+  // zweite Reihe: je Feldart zwei weitere
+  L('salmonfarm', 'Lachsfarm', TRI, 'water', buildSalmonFarm),
+  L('fjordbridge', 'Fjordbrücke', LINE4, 'water', buildFjordBridge),
+  L('wharf', 'Hanseviertel', LINE3, 'village', buildWharf),
+  L('opera', 'Opernhaus am Wasser', TRI, 'village', buildOpera),
+  L('cablecar', 'Seilbahn', LINE3, 'rock', buildCableCar),
+  L('rocktongue', 'Felszunge', BENT, 'rock', buildRockTongue),
+  L('firetower', 'Feuerwachturm', TRI, 'forest', buildFireTower),
+  L('beaverdam', 'Biberdamm', LINE3, 'forest', buildBeaverDam),
+  L('icefish', 'Eisangeln', TRI, 'snow', buildIceFishing),
+  L('polarstation', 'Polarstation', BENT, 'snow', buildPolarStation),
+  L('postmills', 'Bockwindmühlen', LINE3, 'meadow', buildPostMills),
+  L('horses', 'Fjordpferde-Koppel', RHOMB, 'meadow', buildHorsePaddock),
 ];
 
 // ---------- Umgebung: schwebende Pollen und Samen im Sommerwind ----------
@@ -1408,6 +1941,9 @@ export default {
       elkforest: 'Elk Forest', sawmill: 'Sawmill', treehouses: 'Tree Hotel', reindeer: 'Reindeer Pasture',
       palace: 'Ice Hotel', sledrace: 'Dog Sled Race', langlauf: 'Cross-Country Trail', aurora: 'Northern Lights Camp',
       midsummer: 'Midsummer Festival', stoneship: 'Stone Ship', turffarm: 'Turf-Roof Farm', windfarm: 'Wind Farm',
+      salmonfarm: 'Salmon Farm', fjordbridge: 'Fjord Bridge', wharf: 'Hanseatic Wharf', opera: 'Waterfront Opera',
+      cablecar: 'Cable Car', rocktongue: 'Rock Tongue', firetower: 'Fire Lookout', beaverdam: 'Beaver Dam',
+      icefish: 'Ice Fishing', polarstation: 'Polar Station', postmills: 'Post Mills', horses: 'Fjord Horse Paddock',
     },
     uniques: { cabin: 'Forest Cabin', boathouse: 'Boathouse', chapel: 'Mountain Chapel', townhall: 'Town Hall', skihut: 'Mountain Hut', hotspring: 'Hot Spring', dalahorse: 'Dala Horse' },
   },
