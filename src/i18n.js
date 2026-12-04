@@ -3,6 +3,7 @@ import { settings } from './settings.js';
 
 const DE = {
   tagline: 'Endlos Land bauen – Feld für Feld',
+  allGames: 'Spielesammlung',
   loading: 'Lade 3D-Welt …', loadEngine: 'Lade 3D-Engine …', loadWorld: 'Baue das Land …', loadLook: 'Bereite Licht und Landschaft vor …', loadReady: 'Fertig!',
   loadSave: 'Dein Land wird geladen …', loadSaveFail: 'Spielstand konnte nicht geladen werden.',
   loadFail: 'Laden fehlgeschlagen. Prüfe deine Internetverbindung.', retry: 'Erneut versuchen',
@@ -70,6 +71,7 @@ const DE = {
 
 const EN = {
   tagline: 'Build land endlessly – tile by tile',
+  allGames: 'Game collection',
   loading: 'Loading 3D world …', loadEngine: 'Loading 3D engine …', loadWorld: 'Building the land …', loadLook: 'Preparing light and landscape …', loadReady: 'Ready!',
   loadSave: 'Loading your land …', loadSaveFail: 'Could not load the saved game.',
   loadFail: 'Loading failed. Please check your internet connection.', retry: 'Try again',

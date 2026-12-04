@@ -4,6 +4,8 @@ import { settings, onSettings, ACTIONS, DEFAULT_KEYS, keyLabel } from './setting
 import { ic, gi, ti, glyphMarkup } from './icons.js';
 import { sfx } from './audio.js';
 
+// Spielesammlung mit Links zu allen Spielen (Repo Nr5-spielesammlung)
+const GAMES_URL = 'https://bzjrdt2rzb-maker.github.io/Nr5-spielesammlung/';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -51,6 +53,7 @@ export function createMenu(ctx) {
       </button>`;
     };
     body.innerHTML = `<section>
+      <button class="btn secondary small games-link" data-act="games" type="button" title="${t('allGames')}">${ic('back')}<span>${t('allGames')}</span></button>
       <div class="hero"><img src="icons/icon.svg" alt=""><h1 class="title" id="menuTitle">Hexwelt</h1><p>${t('tagline')}</p></div>
       <h3 class="lands-h">${t('chooseLand')}</h3>
       <div class="lands" role="radiogroup" aria-label="${t('chooseLand')}">${ctx.THEMES.map(landCard).join('')}</div>
