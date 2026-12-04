@@ -184,7 +184,7 @@ function applyTheme(theme) {
   if (T === theme) return;
   T = theme;
   setSurfaceHints(theme.surfaces);
-  terrain = createTerrain(terrainEnv((q, r) => G?.cells.get(key(q, r)), worldSupFrame));
+  terrain = createTerrain(terrainEnv((q, r) => G?.cells.get(key(q, r)), worldSupFrame, true));
   previewTer = null;
   supFrames = new WeakMap();
   setDetailTerrain();
@@ -212,7 +212,7 @@ function setDetailTerrain() { terrain.setDetail({ n: gfx.tier.n, water: gfx.tier
 // in der Mitte bleibt ein ebener Bauplatz.
 const terrType = (t) => (t && T.terrains[t] ? t : null);
 function uniqueGround(u) { return terrType(u?.ground) || terrType(u?.likes) || T.defaultType; }
-function terrainEnv(cellAt, supFrameOf) {
+function terrainEnv(cellAt, supFrameOf, world = false) {
   const uniqueSide = (c, i) => {
     const nb = cellAt(c.q + DIRS[i][0], c.r + DIRS[i][1]);
     if (nb && nb.type != null && nb.type !== 'unique') {
@@ -224,6 +224,8 @@ function terrainEnv(cellAt, supFrameOf) {
   const sideType = (c, i) => (c.type === 'unique' ? uniqueSide(c, i) : c.sides ? c.sides[i] : c.type);
   return {
     cellAt, sideType,
+    // große zusammenhängende Gebirge wachsen höher (nur in der Spielwelt, nicht in Vorschauen)
+    growOf: world ? rockGrow : null,
     shapeAt(c, x, z) {
       if (c.type === 'unique') {
         const u = uniqueById(c.uid);
@@ -543,6 +545,14 @@ function computeGroups() {
   return out;
 }
 const groupSize = (cell, type) => groupSizes.get(key(cell.q, cell.r) + '|' + type) || 1;
+// Wachstum des Gebirges an einem Feld; Spezial- und einzigartige Felder übernehmen das größte angrenzende Gebirge (sonst Stufe am Rand)
+function rockGrow(c) {
+  if (!c) return 0;
+  if (groupable(c)) return growBucket(groupSize(c, rockT())) / 8;
+  let g = 0;
+  for (const [dq, dr] of DIRS) { const nb = G.cells.get(key(c.q + dq, c.r + dr)); if (groupable(nb)) g = Math.max(g, growBucket(groupSize(nb, rockT())) / 8); }
+  return g;
+}
 // Wachstum 0..1 in Stufen (ab 14 Feldern voll), damit nicht bei jedem Teil die ganze Gruppe neu gebaut wird
 const growBucket = (n) => Math.round(Math.min(1, Math.log2(Math.max(1, n)) / 4) * 8);
 
@@ -562,7 +572,13 @@ function refreshAround(changedKeys, animateKeys = new Set()) {
       if (dist <= 1 || terSides(c).includes(rockT())) redo.add(key(c.q, c.r));
     }
   }
-  for (const [n, size] of groupSizes) if (growBucket(before.get(n) || 1) !== growBucket(size)) redo.add(n.slice(0, n.lastIndexOf('|')));
+  for (const [n, size] of groupSizes) {
+    if (growBucket(before.get(n) || 1) === growBucket(size)) continue;
+    const k = n.slice(0, n.lastIndexOf('|'));
+    redo.add(k);
+    // gewachsenes Gebirge: angrenzende Spezial- und einzigartige Felder wachsen mit
+    if (n.endsWith('|' + rockT())) { const [q, r] = parseKey(k); for (const [dq, dr] of DIRS) { const nb = G.cells.get(key(q + dq, r + dr)); if (nb && nb.type != null && !groupable(nb)) redo.add(key(nb.q, nb.r)); } }
+  }
   // neue Felder fallen; alle anderen verwandeln sich weich, sobald das neue Teil aufsetzt
   for (const k of redo) { const c = G.cells.get(k); if (c && c.type != null) setCellVisual(c, animateKeys.has(k), true, animateKeys.size ? 0.18 : 0); }
   // Speziallandschaften stehen im Gelände: ändert es sich (Gebirge wächst, Ufer wandert), neu aufstellen

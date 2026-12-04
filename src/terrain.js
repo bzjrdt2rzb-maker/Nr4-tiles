@@ -200,8 +200,8 @@ export function createTerrain(env) {
     shapeCache.set(k, out);
     return out;
   }
-  function rockDistance(x, z, shapes) {
-    let best = DMAX;
+  function rockDistance(x, z, shapes, dmax = DMAX) {
+    let best = dmax;
     for (const s of shapes) {
       if (Math.hypot(x - s.x, z - s.z) - 1.0001 >= best) continue;
       const d = s.hex ? hexDist(x - s.x, z - s.z) : triDist(x, z, s.tri);
@@ -209,13 +209,17 @@ export function createTerrain(env) {
     }
     return best;
   }
-  function elevation(d, x, z) {
+  // Wachstum des Gebirges (0..1, aus der Größe der zusammenhängenden Berggruppe): große Gebirge werden viel höher und breiter
+  const growOf = (c) => (env.growOf ? env.growOf(c) : 0);
+  const dmaxOf = (g) => DMAX + 0.9 * g;
+  function elevation(d, x, z, g = 0) {
     if (d <= 0) return 0;
-    let e = HM * (1 - Math.exp(-d / LAMBDA)) * smooth(0, 0.22, d);
+    const hm = HM * (1 + 1.1 * g), lam = LAMBDA * (1 + 0.35 * g);
+    let e = hm * (1 - Math.exp(-d / lam)) * smooth(0, 0.22, d);
     e *= 0.78 + 0.44 * fbm(x * 0.55 + 3.1, z * 0.55 - 1.3);
     e += 0.22 * (vnoise(x * 2.3, z * 2.3) - 0.5) * smooth(0.12, 0.6, d);
     // feinere Stufen: Grate und Rinnen (das feinere Netz kann sie darstellen)
-    if (realWater) e += ((ridge(x * 1.6 + 1.3, z * 1.6 - 0.7) - 0.42) * 0.34 + (ridge(x * 3.1 - 2.1, z * 3.1 + 0.4) - 0.42) * (N > 12 ? 0.1 : 0.05)) * smooth(0.12, 0.7, d) * (0.45 + 0.55 * Math.min(1, e / HM));
+    if (realWater) e += ((ridge(x * 1.6 + 1.3, z * 1.6 - 0.7) - 0.42) * 0.34 + (ridge(x * 3.1 - 2.1, z * 3.1 + 0.4) - 0.42) * (N > 12 ? 0.1 : 0.05)) * smooth(0.12, 0.7, d) * (0.45 + 0.55 * Math.min(1, e / hm)) * (1 + 0.6 * g);
     return Math.max(0, e);
   }
 
@@ -231,7 +235,7 @@ export function createTerrain(env) {
     const c = env.cellAt(q, r);
     if (c && c.type != null) {
       const o = hexToWorld(q, r);
-      if (env.sideType(c, wedgeIndex(x - o.x, z - o.z)) === rockType) e = elevation(rockDistance(x, z, shapesAround(home[0], home[1])), x, z);
+      if (env.sideType(c, wedgeIndex(x - o.x, z - o.z)) === rockType) { const g = growOf(c); e = elevation(rockDistance(x, z, shapesAround(home[0], home[1]), dmaxOf(g)), x, z, g); }
       // Bauplatz: eben (oder auf vorgegebener Höhe), trocken
       const P = env.shapeAt ? env.shapeAt(c, x, z) : null;
       // aufgemalter Boden (Piste, Weg, nasser Fels): Farbe und Oberfläche
@@ -256,7 +260,7 @@ export function createTerrain(env) {
     let v = natCache.get(k);
     if (v === undefined) {
       const [q, r] = worldToHex(x, z);
-      v = kindAt(x, z) === rockType ? elevation(rockDistance(x, z, shapesAround(q, r)), x, z) : 0;
+      if (kindAt(x, z) === rockType) { const g = growOf(env.cellAt(q, r)); v = elevation(rockDistance(x, z, shapesAround(q, r), dmaxOf(g)), x, z, g); } else v = 0;
       natCache.set(k, v);
     }
     return v;

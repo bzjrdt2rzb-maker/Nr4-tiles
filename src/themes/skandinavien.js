@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { pick, inHex, loc, segment, pine } from '../geo.js';
 import { edgeAngle } from '../hex.js';
-import { rod, gh, footing, drape, cable, cableAt, pylon, steam, boulders, windowAt, chalet, adaptiveRim, shade, lying } from './kit.js';
+import { rod, gh, footing, drape, cable, cableAt, pylon, steam, boulders, windowAt, chalet, adaptiveRim, shade, lying, flowerPatches } from './kit.js';
 
 const WHITE = '#f5faff';
 const TRIM = '#f4f1ea';
@@ -201,6 +201,12 @@ function decoMeadow(b, c) {
       b.add('sphere', pick(rng, ['#ffffff', '#f2d04a', '#fff3a8']), x, top + 0.02, z, 0.05, 0.03, 0.05);
     }
   }
+  // große Wiesen werden zur Blumenwiese: Lupinen-Flecken, Margeriten und Butterblumen
+  if (c.grow > 0.3 && c.frac >= 0.5) {
+    const k = c.grow * c.frac;
+    flowerPatches(b, c, Math.round(2 + 5 * k), ['#7b5cc7', '#9a6ad0', '#d46aa8', '#c25a9a', '#f4f1ea'], { tall: true, size: 1 + 0.4 * c.grow });
+    flowerPatches(b, c, Math.round(2 + 4 * k), ['#ffffff', '#f2d04a', '#fff3a8', '#d23c3c'], { size: 1 + 0.3 * c.grow });
+  }
   if (c.level === 6) {
     // Blumenwiese: rote Scheune, Schafe, Lupinenfeld
     const ry = rng() * 6;
@@ -300,14 +306,15 @@ function decoVillage(b, c) {
   }
   const g = c.grow;
   const n = c.level === 6 ? 4 : count(c, 3 + rng() * 1.5 + g);
-  const pts = spreadIn(c, n, 0.3 + 0.06 * g, (x, z) => {
+  const pts = spreadIn(c, n, 0.3 + 0.16 * g, (x, z) => {
     const d = nearRoad(x, z);
-    return d > rw / 2 + 0.15 && d < 0.5 && (c.level !== 6 || Math.hypot(x - 0.32, z - 0.22) > 0.42);
+    return d > rw / 2 + 0.15 + 0.12 * g && d < 0.5 + 0.1 * g && (c.level !== 6 || Math.hypot(x - 0.32, z - 0.22) > 0.42);
   });
   for (const [x, z] of pts) {
-    const w = (0.24 + rng() * 0.08) * (1 + 0.3 * g);
-    const h = (0.18 + rng() * 0.06) * (1 + 1.4 * g * (0.6 + rng() * 0.4));
-    nordHouse(b, x, top, z, w, (0.22 + rng() * 0.06) * (1 + 0.2 * g), h, facing(x, z), pick(rng, HOUSE_COLORS), pick(rng, ROOFS), rng);
+    // große Dörfer werden zur Stadt: breite, hohe Stadthäuser mit vielen Stockwerken
+    const w = (0.24 + rng() * 0.08) * (1 + 0.75 * g);
+    const h = (0.18 + rng() * 0.06) * (1 + 3.2 * g * g * (0.55 + rng() * 0.45));
+    nordHouse(b, x, top, z, w, (0.22 + rng() * 0.06) * (1 + 0.6 * g), h, facing(x, z), pick(rng, HOUSE_COLORS), pick(rng, ROOFS), rng);
   }
   if (c.frac >= 0.5 && rng() < 0.5) {
     const [x, z] = c.pt();

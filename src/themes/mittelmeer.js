@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { pick, inHex, loc, segment, geoDetail } from '../geo.js';
 import { edgeAngle } from '../hex.js';
-import { gh, footing, boulders, windowAt, adaptiveRim } from './kit.js';
+import { gh, footing, boulders, windowAt, adaptiveRim, flowerPatches } from './kit.js';
 
 const WHITE = '#f6f3ec';
 const TERRA = ['#b5562f', '#c0643a', '#a84f2c', '#b8603e'];
@@ -392,6 +392,11 @@ function decoWheat(b, c) {
       b.add('sphere', '#d63a2a', x, top + 0.075, z, 0.06, 0.035, 0.06);
     }
   }
+  // große Kornfelder: leuchtende Mohnflecken, Kornblumen und Kamille
+  if (c.grow > 0.3 && c.frac >= 0.5) {
+    const k = c.grow * c.frac;
+    flowerPatches(b, c, Math.round(2 + 6 * k), ['#d63a2a', '#d63a2a', '#c8301f', '#3f6bd9', '#f4f1ea'], { stem: '#6a7a3a', size: 1 + 0.4 * c.grow });
+  }
   if (c.level === 6) {
     // Weizenmeer: Gutshof mit Zypressen und Strohballen
     const ry = rng() * 6;
@@ -480,14 +485,15 @@ function decoVillage(b, c) {
   }
   const g = c.grow;
   const n = c.level === 6 ? 4 : count(c, 3 + rng() * 1.5 + g);
-  const pts = spreadIn(c, n, 0.3 + 0.05 * g, (x, z) => {
+  const pts = spreadIn(c, n, 0.3 + 0.16 * g, (x, z) => {
     const d = nearRoad(x, z);
-    return d > rw / 2 + 0.15 && d < 0.5 && (c.level !== 6 || Math.hypot(x - 0.34, z - 0.24) > 0.28);
+    return d > rw / 2 + 0.15 + 0.12 * g && d < 0.5 + 0.1 * g && (c.level !== 6 || Math.hypot(x - 0.34, z - 0.24) > 0.28);
   });
   for (const [x, z] of pts) {
-    const w = (0.24 + rng() * 0.08) * (1 + 0.25 * g);
-    const h = (0.18 + rng() * 0.06) * (1 + 1.3 * g * (0.6 + rng() * 0.4));
-    medHouse(b, x, top, z, w, (0.22 + rng() * 0.06) * (1 + 0.2 * g), h, facing(x, z), rng);
+    // große Dörfer werden zur Altstadt: breite, hohe Häuser mit vielen Stockwerken
+    const w = (0.24 + rng() * 0.08) * (1 + 0.75 * g);
+    const h = (0.18 + rng() * 0.06) * (1 + 3.2 * g * g * (0.55 + rng() * 0.45));
+    medHouse(b, x, top, z, w, (0.22 + rng() * 0.06) * (1 + 0.6 * g), h, facing(x, z), rng);
   }
   if (c.frac >= 0.5 && rng() < 0.5) {
     const [x, z] = c.pt();

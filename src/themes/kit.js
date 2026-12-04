@@ -178,3 +178,25 @@ export function lying(b, form, color, x, y, z, diam, len, ry) {
   const p = loc(x, z, ry, len / 2, 0);
   b.add(form, color, p.x, y, p.z, diam, len, diam, ry, 0, Math.PI / 2);
 }
+
+// Blumenteppich für große Gebiete: Flecken aus je einer Blütenfarbe (wie echte Lupinen-, Mohn- oder Margeritenwiesen).
+// c: Deko-Kontext (pt(), rng, top, ground), n: Zahl der Flecken, colors: Blütenfarben, o: { stem, size, tall }
+export function flowerPatches(b, c, n, colors, o = {}) {
+  const { rng } = c, stem = o.stem || '#4f7a34', s = o.size || 1;
+  for (let p = 0; p < n; p++) {
+    const [cx, cz] = c.pt(), col = pick(rng, colors), k = 6 + Math.floor(rng() * 8), rad = 0.08 + rng() * 0.1;
+    for (let i = 0; i < k; i++) {
+      const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * rad, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+      const y = c.ground ? c.ground(x, z).h : c.top;
+      if (o.tall) {   // Lupine: hohe Blütenkerze
+        const h = (0.1 + rng() * 0.08) * s;
+        b.add('cyl6', stem, x, y, z, 0.014 * s, h, 0.014 * s);
+        b.add('cone6', col, x, y + h * 0.6, z, 0.045 * s, (0.14 + rng() * 0.06) * s, 0.045 * s);
+      } else {        // Schalenblüte: Mohn, Margerite, Butterblume
+        const h = (0.06 + rng() * 0.07) * s;
+        b.add('cyl6', stem, x, y, z, 0.01 * s, h, 0.01 * s);
+        b.add('sphere', col, x, y + h, z, 0.05 * s, 0.025 * s, 0.05 * s);
+      }
+    }
+  }
+}
