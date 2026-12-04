@@ -66,11 +66,11 @@ function person(b, x, y, z, rng, s = 1, color, mage = false) {
 
 // kleine schwebende Felsinsel: Grasdeckel, spitz zulaufender Felskegel nach unten, ab und zu ein Baum
 function islet(b, x, y, z, s, rng, top = 'grass') {
-  b.add('cone6', pick(rng, STONE), x, y - 0.32 * s, z, 0.34 * s, 0.32 * s, 0.3 * s, rng() * 6, Math.PI);
-  b.add('cone6', STONE_D, x, y - 0.42 * s, z, 0.16 * s, 0.14 * s, 0.14 * s, rng() * 6, Math.PI);
+  b.add('cone6', pick(rng, STONE), x, y - 0.01 * s, z, 0.34 * s, 0.32 * s, 0.3 * s, rng() * 6, Math.PI);
+  b.add('cone6', STONE_D, x, y - 0.26 * s, z, 0.16 * s, 0.14 * s, 0.14 * s, rng() * 6, Math.PI);
   b.add('cyl16', top === 'grass' ? '#5aa070' : '#8a86a0', x, y - 0.02 * s, z, 0.34 * s, 0.03 * s, 0.3 * s);
-  if (top === 'grass' && rng() < 0.6) elfTree(b, x, y, z, 0.35 * s, rng);
-  else if (rng() < 0.5) crystal(b, x, y, z, 0.25 * s, rng);
+  if (top === 'grass') { elfTree(b, x, y, z, 0.45 * s, rng); for (let k = 0; k < 4; k++) { const q = loc(x, z, k * 1.6, 0.1 * s, 0); glowFlower(b, q.x, y, q.z, 0.6 * s, rng); } }
+  else crystal(b, x, y, z, 0.35 * s, rng);
 }
 
 // Elfenbaum: gewundener heller Stamm, mehrere leuchtend-farbige Kronenkugeln, hängende Lichter
@@ -97,7 +97,7 @@ function mushroom(b, x, y, z, s, rng, cap = pick(rng, CAP)) {
   rod(b, '#efe6dc', x, y, z, t.x, y + 0.3 * s, t.z, 0.05 * s, 'cyl16');
   b.add('cyl16', '#e0d0c0', t.x, y + 0.28 * s, t.z, 0.26 * s, 0.02 * s, 0.26 * s);
   b.add('dome', cap, t.x, y + 0.29 * s, t.z, 0.3 * s, 0.17 * s, 0.3 * s);
-  for (let k = 0; k < 5; k++) { const a = rng() * 6, r = 0.06 + rng() * 0.07; b.add('sphere', '#fff6ec', t.x + Math.cos(a) * r * s, y + (0.29 + 0.15 * Math.sqrt(1 - (r / 0.15) ** 2)) * s, t.z + Math.sin(a) * r * s, 0.025 * s, 0.012 * s, 0.025 * s); }
+  for (let k = 0; k < 5; k++) { const a = rng() * 6, r = 0.06 + rng() * 0.07; b.add('sphere', '#fff6ec', t.x + Math.cos(a) * r * s, y + (0.285 + 0.085 * Math.sqrt(1 - (r / 0.15) ** 2)) * s, t.z + Math.sin(a) * r * s, 0.025 * s, 0.012 * s, 0.025 * s); }
 }
 
 // Kristall: Bündel aus schlanken sechseckigen Spitzen
@@ -107,7 +107,7 @@ function crystal(b, x, y, z, s, rng, col = pick(rng, CRYSTAL)) {
     const a = rng() * 6, tilt = 0.1 + rng() * 0.35, h = (0.3 + rng() * 0.3) * s, w = (0.06 + rng() * 0.04) * s;
     const p = loc(x, z, a, 0.04 * s, 0);
     b.add('cyl6', col, p.x, y - 0.02, p.z, w, h, w, a, 0, tilt);
-    const tip = loc(p.x, p.z, a, Math.sin(tilt) * h, 0);
+    const tip = loc(p.x, p.z, a, -Math.sin(tilt) * h, 0);
     b.add('cone6', shade(col, 1.2), tip.x, y - 0.02 + Math.cos(tilt) * h, tip.z, w, w * 1.6, w, a, 0, tilt);
   }
 }
@@ -138,17 +138,17 @@ function glowFlower(b, x, y, z, s, rng) {
 function lantern(b, x, y, z, s = 1) {
   rod(b, '#4a4060', x, y, z, x, y + 0.3 * s, z, 0.012 * s);
   b.add('box', '#4a4060', x + 0.04 * s, y + 0.3 * s, z, 0.08 * s, 0.01, 0.01);
-  b.add('sphere', LIT, x + 0.08 * s, y + 0.26 * s, z, 0.03 * s);
+  rod(b, '#4a4060', x + 0.075 * s, y + 0.3 * s, z, x + 0.075 * s, y + 0.27 * s, z, 0.006 * s); b.add('sphere', LIT, x + 0.075 * s, y + 0.255 * s, z, 0.035 * s);
 }
 // Luftschiff: Ballon, Gondel, Propeller, Segel
 function airship(b, x, y, z, ry, s = 1, rng) {
   b.add('sphere', pick(rng, ['#e0a03a', '#a04ab0', '#3f9a8a', '#e0503a']), x, y + 0.22 * s, z, 0.24 * s, 0.2 * s, 0.6 * s, ry);
-  for (const k of [-1, 1]) { const p = loc(x, z, ry, 0, k * 0.18 * s); rod(b, '#5a3d2b', p.x, y + 0.08 * s, p.z, p.x, y + 0.04 * s, p.z, 0.004); }
+  for (const k of [-1, 1]) { const p = loc(x, z, ry, 0, k * 0.18 * s); rod(b, '#5a3d2b', p.x, y + 0.04 * s, p.z, p.x, y + 0.15 * s, p.z, 0.006); }
   b.add('box', '#6a4a2e', x, y - 0.02 * s, z, 0.12 * s, 0.07 * s, 0.34 * s, ry);
-  const t = loc(x, z, ry, 0, -0.3 * s);
-  b.add('box', '#efe6dc', t.x, y + 0.22 * s, t.z, 0.01, 0.16 * s, 0.1 * s, ry);
+  const t = loc(x, z, ry, 0, -0.27 * s);
+  b.add('box', '#efe6dc', t.x, y + 0.13 * s, t.z, 0.01, 0.18 * s, 0.1 * s, ry);
   b.add('box', '#efe6dc', t.x, y + 0.22 * s, t.z, 0.2 * s, 0.01, 0.1 * s, ry);
-  const pr = loc(x, z, ry, 0, -0.2 * s);
+  const pr = loc(x, z, ry, 0, -0.175 * s);
   b.add('box', '#8a8a86', pr.x, y, pr.z, 0.14 * s, 0.02 * s, 0.01, ry);
 }
 
@@ -165,7 +165,7 @@ function decoGlade(b, c) {
     for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2; mushroom(b, x + Math.cos(a) * 0.16, top, z + Math.sin(a) * 0.16, 0.18, rng, '#e0503a'); }
     b.add('sphere', pick(rng, GLOW), x, top + 0.2, z, 0.04);
   }
-  if (c.frac === 1 && rng() < 0.35) islet(b, (rng() - 0.5) * 0.6, top + 0.9 + rng() * 0.5, (rng() - 0.5) * 0.6, 0.6 + rng() * 0.3, rng);
+  if (c.frac === 1 && rng() < 0.15) islet(b, (rng() - 0.5) * 0.5, top + 0.9 + rng() * 0.4, (rng() - 0.5) * 0.5, 1.1 + rng() * 0.3, rng);
 }
 
 function decoElder(b, c) {
@@ -221,7 +221,7 @@ function decoTowers(b, c) {
   }
   b.add('cyl16', ROAD, hx, top, hz, rw + 0.1, 0.014, rw + 0.1);
   const nearRoad = (x, z) => roads.reduce((m, r) => Math.min(m, segDist(x, z, ...r)), Math.hypot(x - hx, z - hz));
-  if (c.level === 6) { b.add('cyl16', '#9a96b0', hx, top, hz, 0.12, 0.1, 0.12); b.add('sphere', pick(rng, GLOW), hx, top + 0.16, hz, 0.05); }
+  if (c.level === 6) { b.add('cyl16', '#9a96b0', hx, top, hz, 0.12, 0.1, 0.12); b.add('sphere', pick(rng, GLOW), hx, top + 0.12, hz, 0.05); }
   const g = c.grow;
   const n = c.level === 6 ? 4 : count(c, 3 + rng() + g);
   const pts = spreadIn(c, n, 0.26 + 0.14 * g, (x, z) => { const d = nearRoad(x, z); return d > rw / 2 + 0.12 + 0.1 * g && d < 0.5 + 0.1 * g; });
@@ -240,7 +240,7 @@ function decoSkylake(b, c) {
   if (c.level === 6) {
     const [x, z] = c.pt();
     if (rng() < 0.5) { for (let k = 0; k < 3; k++) b.add('sphere', pick(rng, GLOW), x + (rng() - 0.5) * 0.3, top + 0.2 + rng() * 0.4, z + (rng() - 0.5) * 0.3, 0.05 + rng() * 0.04); }
-    else islet(b, x, top + 0.5 + rng() * 0.3, z, 0.7, rng);
+    else islet(b, x, top + 0.6 + rng() * 0.3, z, 1.1, rng);
     return;
   }
   for (let i = 0; i < count(c, 3); i++) {
@@ -263,7 +263,7 @@ function decoCrystal(b, c) {
     else if (rng() < 0.6) crystal(b, x, g.h, z, 0.5 + rng() * 0.6 + g.e * 0.15, rng);
     else { const s = 0.07 + rng() * 0.1; b.add('boulder', pick(rng, STONE), x, g.h - 0.02, z, s, s * 0.7, s, rng() * 6); }
   }
-  if (c.frac === 1 && rng() < 0.45) { const [x, z] = inHex(rng, 0.5), g = c.ground(x, z); islet(b, x + 0.3, g.h + 0.7 + rng() * 0.4, z, 0.6, rng, 'rock'); }
+  if (c.frac === 1 && rng() < 0.15) { const [x, z] = inHex(rng, 0.4), g = c.ground(x, z); islet(b, x, g.h + 0.8 + rng() * 0.3, z, 1.1, rng, 'rock'); }
 }
 
 const edgeDeco = {
@@ -283,7 +283,7 @@ function floatingSteps(b, a, e, n, rng) {
   for (let i = 0; i <= n; i++) {
     const t = i / n, x = a.x + (e.x - a.x) * t, z = a.z + (e.z - a.z) * t, y = a.y + (e.y - a.y) * t;
     b.add('box', pick(rng, STONE), x, y, z, 0.14, 0.035, 0.12, axis(a, e));
-    b.add('cone4', STONE_D, x, y - 0.05, z, 0.12, 0.06, 0.1, axis(a, e) + Math.PI / 4, Math.PI);
+    b.add('cone4', STONE_D, x, y + 0.005, z, 0.13, 0.08, 0.12, axis(a, e) + Math.PI / 4, Math.PI);
   }
 }
 
@@ -309,14 +309,14 @@ function buildFloatingGardens(b, pts, rng, ctx) {
   const isl = pts.map((p, i) => ({ x: p.x, z: p.z, y: gh(ctx, p.x, p.z) + 0.45 + i * 0.35 }));
   isl.forEach((p, i) => {
     const s = 1.4 - i * 0.15;
-    b.add('cone6', pick(rng, STONE), p.x, p.y - 0.5 * s, p.z, 0.8 * s, 0.5 * s, 0.7 * s, rng() * 6, Math.PI);
-    b.add('cone6', STONE_D, p.x, p.y - 0.75 * s, p.z, 0.36 * s, 0.3 * s, 0.32 * s, rng() * 6, Math.PI);
+    b.add('cone6', pick(rng, STONE), p.x, p.y - 0.02, p.z, 0.8 * s, 0.5 * s, 0.7 * s, rng() * 6, Math.PI);
+    b.add('cone6', STONE_D, p.x, p.y - 0.4 * s, p.z, 0.36 * s, 0.3 * s, 0.32 * s, rng() * 6, Math.PI);
     b.add('cyl16', '#5aa070', p.x, p.y - 0.03, p.z, 0.8 * s, 0.04, 0.7 * s);
     for (let k = 0; k < 10; k++) { const [x, z] = inHex(rng, 0.28 * s); glowFlower(b, p.x + x, p.y, p.z + z, 1, rng); }
     elfTree(b, p.x + 0.12, p.y, p.z - 0.08, 0.7, rng);
     // Wasser rinnt von der Kante
     const ed = loc(p.x, p.z, i * 2, 0.36 * s, 0);
-    b.add('box', '#bfe8f8', ed.x, p.y - 0.3, ed.z, 0.04, 0.6, 0.02, i * 2);
+    b.add('box', '#bfe8f8', ed.x, p.y - 0.62, ed.z, 0.04, 0.6, 0.02, i * 2);
   });
   for (let i = 0; i < isl.length - 1; i++) floatingSteps(b, isl[i], isl[i + 1], 6, rng);
   { const a = { x: pts[0].x - 0.6, z: pts[0].z, y: gh(ctx, pts[0].x - 0.6, pts[0].z) + 0.05 }; floatingSteps(b, a, isl[0], 4, rng); }
@@ -329,7 +329,7 @@ function buildWorldTree(b, pts, rng, ctx) {
   const y = gh(ctx, 0, 0), H = 1.9;
   rod(b, BARK, 0, y, 0, 0, y + H, 0, 0.42, 'cyl16');
   for (let k = 0; k < 8; k++) {
-    const a = k * 0.785 + 0.2, r1 = loc(0, 0, a, 0.3, 0), r2 = loc(0, 0, a, 0.9 + rng() * 0.3, 0);
+    const a = k * 0.785 + 0.2, r1 = loc(0, 0, a, 0.14, 0), r2 = loc(0, 0, a, 0.9 + rng() * 0.3, 0);
     rod(b, BARK, r1.x, y + 0.4, r1.z, r2.x, gh(ctx, r2.x, r2.z) + 0.02, r2.z, 0.08);
   }
   for (let k = 0; k < 6; k++) { const a = k * 1.05, e = loc(0, 0, a, 0.7, 0); rod(b, BARK_L, 0, y + H * 0.85, 0, e.x, y + H + 0.3, e.z, 0.07); }
@@ -347,19 +347,27 @@ function buildCanopyBridges(b, pts, rng, ctx) {
   // Elfenbrücken: Baumriesen mit runden Plattformen, geschwungene Hängebrücken mit Laternen dazwischen
   const tops = [];
   for (const p of pts) {
-    const y = gh(ctx, p.x, p.z), h = 0.9 + rng() * 0.2;
-    elfTree(b, p.x, y, p.z, 2.2, rng);
+    const y = gh(ctx, p.x, p.z), h = 0.75 + rng() * 0.15, H = h + 0.75, C = pick(rng, CROWN);
+    rod(b, BARK, p.x, y, p.z, p.x, y + H, p.z, 0.16, 'cyl16');
+    for (let k = 0; k < 4; k++) { const r2 = loc(p.x, p.z, k * 1.57 + 0.4, 0.3, 0); rod(b, BARK, p.x, y + 0.2, p.z, r2.x, gh(ctx, r2.x, r2.z), r2.z, 0.05); }
+    for (let k = 0; k < 5; k++) { const e2 = loc(p.x, p.z, k * 1.26, 0.18, 0); b.add('puff', k % 2 ? C : shade(C, 1.12), e2.x, y + H - 0.05 + rng() * 0.12, e2.z, 0.5, 0.36, 0.48, rng() * 6); }
+    b.add('puff', shade(C, 1.2), p.x, y + H + 0.18, p.z, 0.44, 0.32, 0.42);
     b.add('cyl16', '#8a6a4a', p.x, y + h, p.z, 0.56, 0.03, 0.56);
     for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; b.add('sphere', pick(rng, GLOW), p.x + Math.cos(a) * 0.28, y + h + 0.08, p.z + Math.sin(a) * 0.28, 0.02); }
     tops.push({ x: p.x, y: y + h + 0.02, z: p.z });
     person(b, p.x + 0.12, y + h + 0.03, p.z, rng, 0.55, null, rng() < 0.3);
   }
   for (let i = 0; i < tops.length - 1; i++) {
-    const a = tops[i], e = tops[i + 1], n = 12, ang = axis(a, e);
+    const a = tops[i], e = tops[i + 1], n = 16, ang = axis(a, e);
+    const BP = (t) => ({ x: a.x + (e.x - a.x) * t, z: a.z + (e.z - a.z) * t, y: a.y + (e.y - a.y) * t - Math.sin(t * Math.PI) * 0.1 });
+    for (let k = 0; k < n; k++) for (const sd of [-1, 1]) for (const hh of [0.01, 0.12]) {
+      const p0 = BP(k / n), p1 = BP((k + 1) / n), q0 = loc(p0.x, p0.z, ang, 0, sd * 0.08), q1 = loc(p1.x, p1.z, ang, 0, sd * 0.08);
+      rod(b, '#8a6a4a', q0.x, p0.y + hh, q0.z, q1.x, p1.y + hh, q1.z, 0.008);
+    }
     for (let k = 1; k < n; k++) {
       const t = k / n, x = a.x + (e.x - a.x) * t, z = a.z + (e.z - a.z) * t, yy = a.y + (e.y - a.y) * t - Math.sin(t * Math.PI) * 0.1;
-      b.add('box', '#b89a6a', x, yy, z, 0.05, 0.012, 0.14, ang);
-      if (k % 3 === 0) for (const s of [-1, 1]) { const q = loc(x, z, ang, 0, s * 0.08); rod(b, '#8a6a4a', q.x, yy, q.z, q.x, yy + 0.12, q.z, 0.006); b.add('sphere', LIT, q.x, yy + 0.13, q.z, 0.018); }
+      b.add('box', '#b89a6a', x, yy, z, 0.06, 0.012, 0.16, ang);
+      if (k % 4 === 0) for (const s of [-1, 1]) { const q = loc(x, z, ang, 0, s * 0.08); rod(b, '#8a6a4a', q.x, yy, q.z, q.x, yy + 0.12, q.z, 0.006); b.add('sphere', LIT, q.x, yy + 0.13, q.z, 0.018); }
     }
   }
   for (const p of pts) for (let i = 0; i < 6; i++) { const [x, z] = inHex(rng, 0.6); glowFlower(b, p.x + x, gh(ctx, p.x + x, p.z + z), p.z + z, 1, rng); }
@@ -375,7 +383,7 @@ function buildMushroomVillage(b, pts, rng, ctx) {
     const y = gh(ctx, h.x, h.z), s = 1 + rng() * 0.5, ry = axis(h, m) - Math.PI / 2;
     b.add('cyl16', '#efe6dc', h.x, y, h.z, 0.26 * s, 0.24 * s, 0.26 * s);
     b.add('dome', pick(rng, CAP), h.x, y + 0.23 * s, h.z, 0.56 * s, 0.32 * s, 0.56 * s);
-    for (let k = 0; k < 6; k++) { const a = rng() * 6, r = rng() * 0.2 * s; b.add('sphere', '#fff6ec', h.x + Math.cos(a) * r, y + 0.23 * s + 0.3 * s * Math.sqrt(1 - (r / (0.28 * s)) ** 2), h.z + Math.sin(a) * r, 0.03 * s, 0.015, 0.03 * s); }
+    for (let k = 0; k < 6; k++) { const a = rng() * 6, r = rng() * 0.2 * s; b.add('sphere', '#fff6ec', h.x + Math.cos(a) * r, y + 0.225 * s + 0.16 * s * Math.sqrt(1 - (r / (0.28 * s)) ** 2), h.z + Math.sin(a) * r, 0.03 * s, 0.015, 0.03 * s); }
     const d = loc(h.x, h.z, ry, 0, 0.13 * s); b.add('box', '#5a3d2b', d.x, y, d.z, 0.07 * s, 0.13 * s, 0.01, ry);
     const w = loc(h.x, h.z, ry + 0.9, 0, 0.13 * s); b.add('sphere', LIT, w.x, y + 0.15 * s, w.z, 0.03 * s, 0.03 * s, 0.01);
     const ch = loc(h.x, h.z, ry + 2, 0.15 * s, 0); b.add('cyl8', '#8a7a6a', ch.x, y + 0.3 * s, ch.z, 0.04, 0.2 * s, 0.04); steam(b, ch.x, y + 0.5 * s, ch.z, rng, 1, 0.2, '#e0dcf0');
@@ -445,12 +453,12 @@ function buildAirshipDock(b, pts, rng, ctx) {
 function buildMoonTemple(b, pts, rng) {
   // Mondtempel auf einer Insel im See: Säulenrund mit Kuppel, Mondsichel, Wasserlilien, schwebende Lichtkugeln
   const top = pts[0].top, s = pts[0];
-  b.add('cone6', pick(rng, STONE), s.x, top - 0.6, s.z, 1.0, 0.62, 0.9, 0.3, Math.PI);
+  b.add('cone6', pick(rng, STONE), s.x, top - 0.02, s.z, 1.0, 0.62, 0.9, 0.3, Math.PI);
   b.add('cyl16', '#c8c0dc', s.x, top - 0.02, s.z, 0.9, 0.08, 0.9);
   for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; b.add('cyl8', '#efe6f6', s.x + Math.cos(a) * 0.32, top + 0.06, s.z + Math.sin(a) * 0.32, 0.06, 0.4, 0.06); }
   b.add('cyl16', '#efe6f6', s.x, top + 0.46, s.z, 0.78, 0.06, 0.78);
   b.add('dome', '#a0c8ff', s.x, top + 0.52, s.z, 0.7, 0.4, 0.7);
-  b.add('torus', '#ffe28a', s.x, top + 1.05, s.z, 0.25, 1.2, 0.25, 0, Math.PI / 2);
+  rod(b, '#d8b25a', s.x, top + 0.7, s.z, s.x, top + 0.77, s.z, 0.02); b.add('torus', '#ffe28a', s.x, top + 0.87, s.z, 0.25, 1.2, 0.25, 0, Math.PI / 2);
   b.add('sphere', '#ffe28a', s.x, top + 0.2, s.z, 0.12);
   // Steg zum dritten Feld
   const u = pts[2], ang = axis(s, u);
@@ -466,7 +474,7 @@ function buildSkyFalls(b, pts, rng) {
   const isl = [];
   for (const p of pts) {
     const y = top + 0.9 + rng() * 0.4;
-    b.add('cone6', pick(rng, STONE), p.x, y - 0.5, p.z, 0.8, 0.5, 0.7, rng() * 6, Math.PI);
+    b.add('cone6', pick(rng, STONE), p.x, y - 0.02, p.z, 0.8, 0.5, 0.7, rng() * 6, Math.PI); b.add('cone6', STONE_D, p.x, y - 0.42, p.z, 0.36, 0.3, 0.32, rng() * 6, Math.PI);
     b.add('cyl16', '#5aa070', p.x, y - 0.03, p.z, 0.8, 0.04, 0.7);
     elfTree(b, p.x - 0.1, y, p.z + 0.05, 0.6, rng);
     // Wasserfall von der Kante
@@ -477,9 +485,11 @@ function buildSkyFalls(b, pts, rng) {
   }
   // Regenbogenbrücke zwischen erster und letzter Insel
   const a = isl[0], e = isl[isl.length - 1], rb = ['#ff6a6a', '#ffb84a', '#ffe28a', '#7ae07a', '#7ab8ff', '#b88aff'];
-  for (let k = 0; k <= 12; k++) {
-    const t = k / 12, x = a.x + (e.x - a.x) * t, z = a.z + (e.z - a.z) * t, y = a.y + (e.y - a.y) * t + Math.sin(t * Math.PI) * 0.3;
-    rb.forEach((c, i) => { const q = loc(x, z, axis(a, e), 0, -0.1 + i * 0.04); b.add('box', c, q.x, y, q.z, 0.14, 0.012, 0.04, axis(a, e)); });
+  const N = 16, ang = axis(a, e), P = (t) => ({ x: a.x + (e.x - a.x) * t, z: a.z + (e.z - a.z) * t, y: a.y + (e.y - a.y) * t + Math.sin(t * Math.PI) * 0.3 });
+  for (let k = 0; k < N; k++) {
+    const p0 = P(k / N), p1 = P((k + 1) / N), h = Math.hypot(p1.x - p0.x, p1.z - p0.z), tilt = Math.atan2(p1.y - p0.y, h);
+    const L = Math.hypot(h, p1.y - p0.y) + 0.01, mx = (p0.x + p1.x) / 2, mz = (p0.z + p1.z) / 2, my = (p0.y + p1.y) / 2;
+    rb.forEach((c, i) => { const q = loc(mx, mz, ang, 0, -0.1 + i * 0.04); b.add('box', c, q.x, my - 0.006, q.z, L, 0.012, 0.041, ang, 0, tilt); });
   }
   for (let i = 0; i < 2; i++) { const t = 0.35 + i * 0.3; person(b, a.x + (e.x - a.x) * t, a.y + (e.y - a.y) * t + Math.sin(t * Math.PI) * 0.3, a.z + (e.z - a.z) * t, rng, 0.55); }
 }
@@ -505,18 +515,18 @@ function buildDragonHoard(b, pts, rng, ctx) {
   // Drachenhort: schlafender Drache eingerollt auf einem Goldberg zwischen Kristallen, Ritter späht hinter einem Felsen
   const m = mid(pts), y = gh(ctx, m.x, m.z), ry = axis(pts[0], pts[2]);
   b.add('dome', '#e8c25a', m.x, y - 0.02, m.z, 1.0, 0.22, 0.9);
-  for (let i = 0; i < 30; i++) { const [x, z] = inHex(rng, 0.45); b.add('cyl16', '#f2d26a', m.x + x, y + 0.12 + rng() * 0.08, m.z + z, 0.05, 0.01, 0.05, 0, rng(), rng()); }
-  for (let i = 0; i < 4; i++) { const [x, z] = inHex(rng, 0.35); b.add('box', '#6a4a2e', m.x + x, y + 0.14, m.z + z, 0.12, 0.08, 0.08, rng() * 6); }
+  for (let i = 0; i < 30; i++) { const [x, z] = inHex(rng, 0.45); b.add('cyl16', '#f2d26a', m.x + x, y - 0.03 + 0.11 * Math.sqrt(Math.max(0, 1 - (Math.hypot(x, z) / 0.5) ** 2)), m.z + z, 0.05, 0.01, 0.05, 0, rng() * 0.4, rng() * 0.4); }
+  for (let i = 0; i < 4; i++) { const [x, z] = inHex(rng, 0.35); b.add('box', '#6a4a2e', m.x + x, y - 0.04 + 0.11 * Math.sqrt(Math.max(0, 1 - (Math.hypot(x, z) / 0.5) ** 2)), m.z + z, 0.12, 0.08, 0.08, rng() * 6); }
   // Drache: eingerollter Körper aus Kugeln, Kopf auf den Pfoten, gefaltete Flügel, Rückenstacheln
   const D = '#3f8a6a', D2 = '#2f6a52';
   const body = [];
   for (let k = 0; k < 14; k++) { const a = ry + k * 0.42, r = 0.32 - k * 0.012; body.push({ x: m.x + Math.cos(a) * r, z: m.z + Math.sin(a) * r * 0.85, s: 0.22 - k * 0.011 }); }
-  body.forEach((p, k) => { b.add('sphere', k % 2 ? D : D2, p.x, y + 0.24 + p.s * 0.4, p.z, p.s, p.s * 0.85, p.s); if (k % 2 === 0) b.add('cone4', '#e0c060', p.x, y + 0.24 + p.s * 1.1, p.z, 0.04, 0.07, 0.04); });
+  body.forEach((p, k) => { b.add('sphere', k % 2 ? D : D2, p.x, y + 0.1 + p.s * 0.4, p.z, p.s, p.s * 0.85, p.s); if (k % 2 === 0) b.add('cone4', '#e0c060', p.x, y + 0.1 + p.s * 0.78, p.z, 0.04, 0.07, 0.04); });
   const hd = body[0], hp = loc(hd.x, hd.z, ry - 1.2, 0.18, 0);
-  b.add('box', D, hp.x, y + 0.3, hp.z, 0.2, 0.09, 0.12, ry - 1.2 + Math.PI / 2);
-  for (const k of [-1, 1]) { const h = loc(hp.x, hp.z, ry - 1.2 + Math.PI / 2, -0.06, k * 0.04); b.add('cone4', '#e0d8c0', h.x, y + 0.34, h.z, 0.02, 0.08, 0.02, 0, 0.5 * k); }
-  steam(b, loc(hp.x, hp.z, ry - 1.2 + Math.PI / 2, 0.14, 0).x, y + 0.3, loc(hp.x, hp.z, ry - 1.2 + Math.PI / 2, 0.14, 0).z, rng, 1, 0.2, '#d8dade');
-  for (const k of [-1, 1]) { const w = loc(m.x, m.z, ry + k * 0.6, 0.12, 0); b.add('box', D2, w.x, y + 0.5, w.z, 0.4, 0.02, 0.26, ry + k * 0.6, 0, k * 0.5); }
+  b.add('box', D, hp.x, y + 0.13, hp.z, 0.2, 0.09, 0.12, ry - 1.2 + Math.PI / 2);
+  for (const k of [-1, 1]) { const h = loc(hp.x, hp.z, ry - 1.2 + Math.PI / 2, -0.06, k * 0.04); b.add('cone4', '#e0d8c0', h.x, y + 0.2, h.z, 0.02, 0.08, 0.02, 0, 0.5 * k); }
+  steam(b, loc(hp.x, hp.z, ry - 1.2 + Math.PI / 2, 0.14, 0).x, y + 0.16, loc(hp.x, hp.z, ry - 1.2 + Math.PI / 2, 0.14, 0).z, rng, 1, 0.2, '#d8dade');
+  for (const k of [-1, 1]) { const w = loc(m.x, m.z, ry + k * 0.6, 0.12, 0); b.add('box', D2, w.x, y + 0.3, w.z, 0.4, 0.02, 0.26, ry + k * 0.6, 0, k * 0.5); }
   for (const p of [pts[0], pts[2]]) for (let k = 0; k < 3; k++) { const [x, z] = inHex(rng, 0.45), X = p.x + x, Z = p.z + z; crystal(b, X, gh(ctx, X, Z), Z, 1.2 + rng() * 0.6, rng); }
   { const k = pts[2], q = { x: k.x + 0.2, z: k.z - 0.2 }, qy = gh(ctx, q.x, q.z); b.add('boulder', pick(rng, STONE), q.x, qy, q.z, 0.3, 0.26, 0.24, 0.4); person(b, q.x + 0.18, qy, q.z + 0.05, rng, 0.65, '#9a9ab0'); }
 }
@@ -573,13 +583,13 @@ function uniqueWishingWell(b, rng, top, ctx) {
 function uniqueSkyCastle(b, rng, top, ctx) {
   // kleine Burg auf einer hoch schwebenden Felsinsel, Kette zum Boden
   const y = gh(ctx, 0, 0), fy = y + 1.1;
-  b.add('cone6', pick(rng, STONE), 0, fy - 0.6, 0, 0.8, 0.6, 0.7, 0.4, Math.PI);
-  b.add('cone6', STONE_D, 0, fy - 0.9, 0, 0.36, 0.3, 0.32, 0.8, Math.PI);
+  b.add('cone6', pick(rng, STONE), 0, fy - 0.02, 0, 0.8, 0.6, 0.7, 0.4, Math.PI);
+  b.add('cone6', STONE_D, 0, fy - 0.5, 0, 0.36, 0.3, 0.32, 0.8, Math.PI);
   b.add('cyl16', '#5aa070', 0, fy - 0.03, 0, 0.8, 0.04, 0.7);
   tower(b, 0, fy, 0, 0.13, 0.45, rng, { roof: '#5a4ab0' });
   for (const k of [-1, 1]) tower(b, k * 0.22, fy, 0.08, 0.07, 0.28, rng);
-  for (let k = 0; k < 10; k++) { const t = k / 10; b.add('torus', '#6a6680', 0.25, y + t * (fy - y - 0.4), 0.1, 0.06, 0.6, 0.06, 0, (k % 2) * Math.PI / 2); }
-  b.add('box', '#5a5670', 0.25, y, 0.1, 0.12, 0.08, 0.12);
+  for (let k = 0; k < 10; k++) { const t = k / 10; b.add('torus', '#6a6680', 0.12, y + t * (fy - y - 0.42), 0.05, 0.06, 0.6, 0.06, 0, (k % 2) * Math.PI / 2); }
+  b.add('box', '#5a5670', 0.12, y, 0.05, 0.12, 0.08, 0.12);
   person(b, -0.3, gh(ctx, -0.3, 0.3), 0.3, rng, 0.65);
 }
 function uniqueOwlTree(b, rng, top, ctx) {
