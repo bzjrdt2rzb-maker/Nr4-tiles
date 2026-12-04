@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { pick, inHex, loc, segment, pine } from '../geo.js';
 import { edgeAngle } from '../hex.js';
-import { rod, gh, footing, drape, cable, cableAt, pylon, steam, boulders, windowAt, chalet, adaptiveRim } from './kit.js';
+import { rod, gh, footing, drape, cable, cableAt, pylon, steam, boulders, windowAt, chalet, adaptiveRim, shade, lying } from './kit.js';
 
 const WHITE = '#f5faff';
 const TRIM = '#f4f1ea';
@@ -21,26 +21,35 @@ const CLOTHES = ['#c0392b', '#2e5fa8', '#f2c14e', '#3f8a55', '#7d5aa6', '#e07b39
 const count = (c, base) => Math.max(1, Math.round(base * c.frac));
 
 function birch(b, x, y, z, s, rng) {
-  b.add('cyl6', '#efece4', x, y, z, 0.06 * s, 0.55 * s, 0.06 * s);
-  for (let i = 0; i < 3; i++) b.add('box', '#2f2c29', x, y + (0.1 + i * 0.14) * s, z, 0.065 * s, 0.02 * s, 0.03 * s, rng() * 6);
-  const g = pick(rng, ['#8fbf4f', '#9ccc5a', '#7fb048']);
-  b.add('sphere', g, x, y + 0.6 * s, z, 0.36 * s, 0.42 * s, 0.36 * s, rng() * 6);
-  b.add('sphere', pick(rng, ['#8fbf4f', '#a7d36a']), x + 0.07 * s, y + 0.78 * s, z - 0.04 * s, 0.24 * s, 0.28 * s, 0.24 * s, rng() * 6);
+  const ry = rng() * 6, t = loc(x, z, ry, 0.04 * s, 0);
+  rod(b, '#ebe7de', x, y, z, t.x, y + 0.62 * s, t.z, 0.055 * s, 'cyl16');
+  for (let i = 0; i < 4; i++) b.add('box', '#2f2c29', x + (t.x - x) * i / 6, y + (0.08 + i * 0.12) * s, z + (t.z - z) * i / 6, 0.06 * s, 0.014 * s, 0.025 * s, rng() * 6);
+  const br = loc(x, z, ry, -0.12 * s, 0.05 * s);
+  rod(b, '#d9d4ca', t.x, y + 0.36 * s, t.z, br.x, y + 0.56 * s, br.z, 0.025 * s);
+  const g = pick(rng, ['#7fae47', '#8bb850', '#73a23f']);
+  b.add('puff', g, t.x, y + 0.5 * s, t.z, 0.4 * s, 0.46 * s, 0.38 * s, ry);
+  b.add('puff', pick(rng, ['#8fbf4f', '#9cc65c']), t.x + 0.08 * s, y + 0.74 * s, t.z - 0.04 * s, 0.26 * s, 0.3 * s, 0.26 * s, ry + 1);
+  b.add('puff', g, br.x, y + 0.56 * s, br.z, 0.22 * s, 0.22 * s, 0.22 * s, ry + 2);
 }
 
 function sheep(b, x, y, z, ry, s = 1) {
-  const p = loc(x, z, ry, 0, 0.11 * s);
-  b.add('sphere', '#f3f0e6', x, y + 0.11 * s, z, 0.17 * s, 0.13 * s, 0.24 * s, ry);
-  b.add('box', '#3b3330', p.x, y + 0.1 * s, p.z, 0.07 * s, 0.08 * s, 0.08 * s, ry);
+  const p = loc(x, z, ry, 0, 0.14 * s), e = loc(x, z, ry, 0, 0.16 * s);
+  b.add('puff', '#eeeae0', x, y + 0.09 * s, z, 0.18 * s, 0.14 * s, 0.25 * s, ry);
+  b.add('sphere', '#33302d', p.x, y + 0.12 * s, p.z, 0.065 * s, 0.075 * s, 0.09 * s, ry);
+  for (const k of [-1, 1]) { const q = loc(e.x, e.z, ry, k * 0.04 * s, -0.03 * s); b.add('sphere', '#33302d', q.x, y + 0.16 * s, q.z, 0.05 * s, 0.018 * s, 0.025 * s, ry); }
   for (const [lx, lz] of [[-0.05, -0.07], [0.05, -0.07], [-0.05, 0.06], [0.05, 0.06]]) {
     const l = loc(x, z, ry, lx * s, lz * s);
-    b.add('cyl6', '#3b3330', l.x, y, l.z, 0.025 * s, 0.07 * s, 0.025 * s);
+    b.add('cyl6', '#33302d', l.x, y, l.z, 0.022 * s, 0.07 * s, 0.022 * s);
   }
 }
 
 function person(b, x, y, z, rng, s = 1, color) {
-  b.add('cyl6', color || pick(rng, CLOTHES), x, y, z, 0.08 * s, 0.17 * s, 0.08 * s);
-  b.add('sphere', SKIN, x, y + 0.22 * s, z, 0.075 * s);
+  const c = color || pick(rng, CLOTHES), ry = rng() * 6;
+  for (const k of [-1, 1]) { const l = loc(x, z, ry, k * 0.02 * s, 0); b.add('cyl6', '#2f3440', l.x, y, l.z, 0.032 * s, 0.09 * s, 0.032 * s); }
+  b.add('cyl16', c, x, y + 0.085 * s, z, 0.085 * s, 0.11 * s, 0.065 * s);
+  for (const k of [-1, 1]) { const l = loc(x, z, ry, k * 0.05 * s, 0); b.add('cyl6', c, l.x, y + 0.1 * s, l.z, 0.024 * s, 0.09 * s, 0.024 * s, 0, 0, k * 0.12); }
+  b.add('sphere', SKIN, x, y + 0.235 * s, z, 0.065 * s);
+  b.add('sphere', pick(rng, ['#3a2a20', '#8a6a3a', '#d8b878', '#2a2520']), x, y + 0.255 * s, z, 0.068 * s, 0.04 * s, 0.068 * s);
 }
 
 // Heureuter (Hesje): Pfosten mit Heu dazwischen
@@ -95,32 +104,51 @@ function sailboat(b, rng, x, y, z, ry, s = 1) {
   b.add('roof', '#ffffff', p.x, y + 0.12 * s, p.z, 0.02 * s, 0.6 * s, 0.3 * s, ry);
 }
 
-// Skandinavisches Holzhaus: weiße Ecken, weiß gerahmte Fenster, Tür, Schornstein.
-// floors > 1: mehrstöckiges Stadthaus (wächst mit der Größe des Dorfs)
+// Skandinavisches Holzhaus: Natursteinsockel, Stülpschalung, weiße Ecken und Windbretter,
+// weiß gerahmte Sprossenfenster, Tür mit Vordach, Schornstein. floors > 1: Stadthaus
 function nordHouse(b, x, y, z, w, d, h, ry, body, roof, rng) {
-  b.add('box', body, x, y, z, w, h, d, ry);
+  b.add('box', '#6e6a64', x, y - 0.02, z, w + 0.02, 0.05, d + 0.02, ry);
+  b.add('box', body, x, y + 0.03, z, w, h - 0.03, d, ry);
+  // Schalungsfugen auf der Front
+  const nb = Math.max(3, Math.round(w / 0.06));
+  for (let i = 1; i < nb; i++) { const p = loc(x, z, ry, -w / 2 + (i * w) / nb, d / 2 + 0.002); b.add('box', shade(body, 0.8), p.x, y + 0.03, p.z, 0.006, h - 0.03, 0.004, ry); }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const p = loc(x, z, ry, sx * w / 2, sz * d / 2);
-    b.add('box', TRIM, p.x, y, p.z, 0.028, h, 0.028, ry);
+    b.add('box', TRIM, p.x, y + 0.03, p.z, 0.028, h - 0.03, 0.028, ry);
   }
-  b.add('roof', roof, x, y + h, z, w * 1.16, Math.min(0.3, w * 0.8), d * 1.12, ry);
+  const rh = Math.min(0.3, w * 0.8);
+  b.add('roof', roof, x, y + h, z, w * 1.16, rh, d * 1.12, ry);
+  // Windbretter an den Giebeln
+  for (const sz of [-1, 1]) { const p = loc(x, z, ry, 0, sz * d * 0.565); b.add('roof', TRIM, p.x, y + h + 0.005, p.z, w * 1.18, rh + 0.012, 0.012, ry); b.add('roof', roof, p.x, y + h + 0.01, p.z, w * 1.16, rh, 0.014, ry); }
   const floors = Math.max(1, Math.round(h / 0.19));
   for (let f = 0; f < floors; f++) {
     const yy = y + (h * (f + 0.55)) / floors - 0.04;
     for (const sx of [-0.26, 0.26]) {
-      if (f === 0 && sx < 0 && floors > 0) continue;
+      if (f === 0 && sx < 0) continue;
       const p = loc(x, z, ry, sx * w, d / 2 + 0.005);
       b.add('box', TRIM, p.x, yy - 0.012, p.z, 0.085, 0.1, 0.012, ry);
-      const g = loc(x, z, ry, sx * w, d / 2 + 0.011);
-      b.add('box', rng() < 0.35 ? '#ffd45e' : '#b9d3e6', g.x, yy, g.z, 0.058, 0.074, 0.008, ry);
+      const g = loc(x, z, ry, sx * w, d / 2 + 0.011), lit = rng() < 0.35;
+      b.add('box', lit ? '#ffd45e' : '#4d5a66', g.x, yy, g.z, 0.058, 0.074, 0.008, ry);
+      const m = loc(x, z, ry, sx * w, d / 2 + 0.016);
+      b.add('box', TRIM, m.x, yy, m.z, 0.006, 0.074, 0.006, ry);
+      b.add('box', TRIM, m.x, yy + 0.034, m.z, 0.058, 0.006, 0.006, ry);
+      b.add('box', TRIM, m.x, yy - 0.016, m.z, 0.1, 0.01, 0.022, ry);
     }
     const s = loc(x, z, ry, w / 2 + 0.008, 0);
-    b.add('box', rng() < 0.3 ? '#ffd45e' : '#b9d3e6', s.x, yy, s.z, 0.01, 0.07, 0.06, ry);
+    b.add('box', TRIM, s.x, yy - 0.01, s.z, 0.008, 0.09, 0.075, ry);
+    const sg = loc(x, z, ry, w / 2 + 0.013, 0);
+    b.add('box', rng() < 0.3 ? '#ffd45e' : '#4d5a66', sg.x, yy, sg.z, 0.006, 0.066, 0.052, ry);
   }
-  const door = loc(x, z, ry, -0.26 * w, d / 2 + 0.008);
-  b.add('box', '#3b3330', door.x, y, door.z, 0.075, Math.min(0.13, h * 0.6), 0.012, ry);
+  const door = loc(x, z, ry, -0.26 * w, d / 2 + 0.008), dh = Math.min(0.13, h * 0.6);
+  b.add('box', TRIM, door.x, y + 0.03, door.z, 0.095, dh + 0.012, 0.008, ry);
+  const dd = loc(x, z, ry, -0.26 * w, d / 2 + 0.013);
+  b.add('box', '#3b3330', dd.x, y + 0.03, dd.z, 0.07, dh, 0.008, ry);
+  const vd = loc(x, z, ry, -0.26 * w, d / 2 + 0.04);
+  b.add('box', '#6e6a64', vd.x, y - 0.02, vd.z, 0.13, 0.05, 0.07, ry);
+  b.add('roof', roof, vd.x, y + 0.04 + dh, vd.z, 0.14, 0.04, 0.08, ry);
   const c = loc(x, z, ry, w * 0.24, -d * 0.15);
-  b.add('box', '#5b4a4a', c.x, y + h + 0.08, c.z, 0.05, 0.16, 0.05, ry);
+  b.add('box', '#5b4a4a', c.x, y + h + 0.06, c.z, 0.06, 0.2, 0.06, ry);
+  b.add('box', '#3f3535', c.x, y + h + 0.26, c.z, 0.075, 0.02, 0.075, ry);
 }
 
 // Punkte mit Mindestabstand im eigenen Bereich (ok: zusätzliche Bedingung)
@@ -600,22 +628,37 @@ function moose(b, x, y, z, ry, s) {
   for (const lx of [-0.12, 0.12]) { p = P(lx, 0.2); b.add('box', antler, p.x, y + 0.42 * s, p.z, 0.16 * s, 0.03 * s, 0.1 * s, ry); }
 }
 
-function buildElkForest(b, pts, rng) {
-  // Waldsee in der Mitte, Elche, große alte Tannen, Glühwürmchen
-  b.add('cyl8', '#3d79b0', 0, pts[0].top, 0, 0.9, 0.02, 0.7);
-  moose(b, -0.35, pts[0].top, 0.1, 0.8, 1.3);
-  moose(b, 0.4, pts[0].top, -0.15, -2.2, 1.0);
+function buildElkForest(b, pts, rng, ctx) {
+  // Waldweiher mit Uferkranz, Schilf und Seerosen; Elche am Ufer, alte Fichten, Unterholz
+  const y0 = gh(ctx, 0, 0);
+  b.add('cyl16', '#4a5a3a', 0, y0 - 0.012, 0, 0.98, 0.012, 0.78, 0.2);
+  b.add('cyl16', '#2c5566', 0, y0, 0, 0.9, 0.008, 0.7, 0.2);
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2 + rng() * 0.2, x = Math.cos(a) * 0.46, z = Math.sin(a) * 0.36;
+    if (rng() < 0.55) b.add('boulder', pick(rng, ['#6f767d', '#5f6a5c', '#7e858c']), x, y0 + 0.01, z, 0.08 + rng() * 0.05, 0.05, 0.07, rng() * 6);
+    else for (let k = 0; k < 4; k++) b.add('cyl6', pick(rng, ['#6d8a3e', '#5d7a3e', '#8a8a4a']), x + (rng() - 0.5) * 0.06, y0, z + (rng() - 0.5) * 0.06, 0.01, 0.12 + rng() * 0.06, 0.01, 0, (rng() - 0.5) * 0.3);
+  }
+  for (let i = 0; i < 6; i++) { const [x, z] = inHex(rng, 0.28); b.add('cyl16', '#4f7a35', x, y0 + 0.009, z * 0.8, 0.07, 0.004, 0.07); if (i % 2) b.add('sphere', '#f2f0ea', x, y0 + 0.02, z * 0.8, 0.025, 0.015, 0.025); }
+  moose(b, -0.4, gh(ctx, -0.4, 0.1), 0.1, 0.8, 1.3);
+  moose(b, 0.42, gh(ctx, 0.42, -0.15), -0.15, -2.2, 1.0);
+  const G = ['#2b5a45', '#244f3c', '#31634c', '#1f4a36'];
   for (const p of pts) {
-    const spots = placeSpread(rng, 6, 0.3, 0.62);
-    for (const [x, z] of spots) {
-      if (Math.hypot(p.x + x, p.z + z) < 0.7) continue;
-      pine(b, p.x + x, p.top, p.z + z, 0.75 + rng() * 0.55, rng, ['#2e7d6a', '#276b45', '#3a8f6e', '#1f5f45'], null);
+    for (const [x, z] of placeSpread(rng, 8, 0.24, 0.66)) {
+      const X = p.x + x, Z = p.z + z;
+      if (Math.hypot(X, Z) < 0.68) continue;
+      pine(b, X, gh(ctx, X, Z), Z, 0.7 + rng() * 0.7, rng, G, null);
     }
+    // Unterholz: Farn, Blaubeeren, bemooste Steine, umgestürzter Stamm
+    for (let i = 0; i < 6; i++) {
+      const [x, z] = inHex(rng, 0.7), X = p.x + x, Z = p.z + z;
+      if (Math.hypot(X, Z) < 0.6) continue;
+      const g = gh(ctx, X, Z);
+      if (i % 3 === 0) b.add('boulder', '#6b7a5a', X, g + 0.02, Z, 0.14, 0.08, 0.12, rng() * 6);
+      else b.add('puff', pick(rng, ['#3f6b3a', '#4a7a3c', '#355e32']), X, g, Z, 0.16, 0.08, 0.14, rng() * 6);
+    }
+    { const [x, z] = inHex(rng, 0.5), X = p.x + x, Z = p.z + z; if (Math.hypot(X, Z) > 0.7) lying(b, 'cyl16', '#5e4a38', X, gh(ctx, X, Z) + 0.04, Z, 0.07, 0.5, rng() * 6); }
   }
-  for (let i = 0; i < 6; i++) {
-    const a = rng() * Math.PI * 2;
-    b.add('sphere', '#fff3a0', Math.cos(a) * 0.55, pts[0].top + 0.4 + rng() * 0.5, Math.sin(a) * 0.55, 0.05);
-  }
+  for (let i = 0; i < 6; i++) { const a = rng() * Math.PI * 2; b.add('sphere', '#fff3a0', Math.cos(a) * 0.55, y0 + 0.4 + rng() * 0.5, Math.sin(a) * 0.55, 0.04); }
 }
 
 
@@ -993,37 +1036,50 @@ function buildCopperMine(b, pts, rng, ctx) {
   person(b, m.x - ux * 0.25 + nx * 0.1, gh(ctx, m.x - ux * 0.25 + nx * 0.1, m.z - uz * 0.25 + nz * 0.1), m.z - uz * 0.25 + nz * 0.1, rng, 0.6, '#d2a23a');
 }
 
-// Mittsommerfest: Mittsommerstange, Reigentanz, lange Tafel
-function buildMidsummer(b, pts, rng) {
-  const top = pts[0].top;
-  b.add('cyl8', '#6b4a33', 0, top, 0, 0.07, 1.5, 0.07);
-  b.add('cyl8', '#3f7d3a', 0, top + 0.3, 0, 0.11, 1.15, 0.11);
+function buildMidsummer(b, pts, rng, ctx) {
+  const top = gh(ctx, 0, 0);
+  // Mittsommerbaum: Stamm mit Laub umwickelt, Querbalken mit zwei Kränzen, Bänder
+  b.add('cyl16', '#6b4a33', 0, top, 0, 0.07, 1.5, 0.07);
+  for (let i = 0; i < 14; i++) b.add('puff', pick(rng, ['#3f7d3a', '#4a8a40', '#356b32']), 0, top + 0.25 + i * 0.075, 0, 0.13, 0.09, 0.13, i);
   b.add('box', '#3f7d3a', 0, top + 1.2, 0, 0.8, 0.07, 0.07);
   for (const sx of [-0.36, 0.36]) {
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      b.add('sphere', i % 2 ? '#3f7d3a' : pick(rng, ['#f2d04a', '#ffffff', '#d46aa8']), sx + Math.cos(a) * 0.13, top + 1.02 + Math.sin(a) * 0.13, 0, 0.05);
-    }
+    b.add('torus', '#3f7d3a', sx, top + 1.02, 0, 0.3, 0.3, 0.06, 0, Math.PI / 2);
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; b.add('sphere', pick(rng, ['#f2d04a', '#ffffff', '#d46aa8', '#8a5cc7']), sx + Math.cos(a) * 0.13, top + 1.02 + Math.sin(a) * 0.13, 0.02, 0.035); }
+    for (const c of ['#2e5fa8', '#f2d04a']) rod(b, c, sx, top + 0.9, 0, sx * 1.1, top + 0.55, (c === '#f2d04a' ? 0.04 : -0.04), 0.012, 'box');
   }
-  for (let i = 0; i < 10; i++) b.add('sphere', pick(rng, ['#f2d04a', '#ffffff', '#d46aa8', '#8a5cc7']), Math.cos(i) * 0.1, top + 0.4 + i * 0.09, Math.sin(i) * 0.1, 0.045);
-  // Reigen
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    const x = Math.cos(a) * 0.62, z = Math.sin(a) * 0.62;
-    person(b, x, top, z, rng, 1, pick(rng, ['#f4f1ea', '#2e5fa8', '#f2c14e', '#c0392b']));
-    b.add('cyl8', '#5f9e4a', x, top + 0.27, z, 0.1, 0.025, 0.1);
+  for (let i = 0; i < 14; i++) b.add('sphere', pick(rng, ['#f2d04a', '#ffffff', '#d46aa8', '#8a5cc7']), Math.cos(i * 1.3) * 0.11, top + 0.35 + i * 0.065, Math.sin(i * 1.3) * 0.11, 0.035);
+  // Reigen: Tänzer mit Blumenkränzen, Hände gefasst
+  const R = 0.62, N = 12;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2, x = Math.cos(a) * R, z = Math.sin(a) * R, g = gh(ctx, x, z);
+    person(b, x, g, z, rng, 1, pick(rng, ['#f4f1ea', '#2e5fa8', '#f2c14e', '#c0392b', '#f4f1ea']));
+    b.add('torus', '#5f9e4a', x, g + 0.27, z, 0.12, 0.12, 0.05);
+    for (let k = 0; k < 3; k++) b.add('sphere', pick(rng, ['#f2d04a', '#ffffff', '#d46aa8']), x + Math.cos(k * 2) * 0.05, g + 0.28, z + Math.sin(k * 2) * 0.05, 0.02);
+    const a2 = ((i + 0.5) / N) * Math.PI * 2;
+    b.add('sphere', SKIN, Math.cos(a2) * R * 0.99, g + 0.12, Math.sin(a2) * R * 0.99, 0.025);
   }
-  // Tafel mit Erdbeeren
+  // Festtafel mit Tischtuch, Bänken, Erdbeerkuchen, Hering und Krügen
   const far = pts[pts.length - 1];
-  const t = { x: far.x * 0.95, z: far.z * 0.95 };
-  const ry = Math.atan2(far.x, far.z) + Math.PI / 2;
-  b.add('box', '#f4f1ea', t.x, top + 0.14, t.z, 0.9, 0.04, 0.28, -ry);
-  for (const sx of [-0.35, 0.35]) { const p = loc(t.x, t.z, -ry, sx, 0); b.add('box', '#6b4a33', p.x, top, p.z, 0.04, 0.14, 0.24, -ry); }
-  for (let i = 0; i < 8; i++) { const p = loc(t.x, t.z, -ry, -0.38 + i * 0.11, (rng() - 0.5) * 0.12); b.add('sphere', i % 3 ? '#d23c3c' : '#f2d04a', p.x, top + 0.2, p.z, 0.045); }
-  for (const p of pts) for (let i = 0; i < 6; i++) {
-    const [x, z] = inHex(rng, 0.7);
-    if (Math.hypot(p.x + x, p.z + z) < 0.8) continue;
-    b.add('cone6', pick(rng, ['#8a5cc7', '#b06ad0', '#d46aa8']), p.x + x, top, p.z + z, 0.06, 0.2, 0.06);
+  const t = { x: far.x * 0.9, z: far.z * 0.9 }, ty = gh(ctx, t.x, t.z);
+  const ry = -(Math.atan2(far.x, far.z) + Math.PI / 2);
+  b.add('box', '#f4f1ea', t.x, ty + 0.13, t.z, 0.95, 0.03, 0.3, ry);
+  b.add('box', '#e9e4d8', t.x, ty + 0.1, t.z, 0.97, 0.035, 0.32, ry);
+  for (const sx of [-0.38, 0.38]) { const p = loc(t.x, t.z, ry, sx, 0); b.add('box', '#6b4a33', p.x, ty, p.z, 0.04, 0.12, 0.24, ry); }
+  for (const sz of [-0.27, 0.27]) { const p = loc(t.x, t.z, ry, 0, sz); b.add('box', '#7a5a3c', p.x, ty + 0.07, p.z, 0.9, 0.025, 0.08, ry); }
+  for (let i = 0; i < 3; i++) {
+    const p = loc(t.x, t.z, ry, -0.3 + i * 0.3, 0);
+    b.add('cyl16', '#f2e6cf', p.x, ty + 0.16, p.z, 0.13, 0.05, 0.13);
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; b.add('sphere', '#c8263a', p.x + Math.cos(a) * 0.045, ty + 0.215, p.z + Math.sin(a) * 0.045, 0.022); }
+  }
+  for (let i = 0; i < 6; i++) { const p = loc(t.x, t.z, ry, -0.4 + i * 0.16, (i % 2 ? 0.1 : -0.1)); b.add('cyl16', i % 3 ? '#d9e4ea' : '#c79a3a', p.x, ty + 0.16, p.z, 0.03, 0.05, 0.03); }
+  for (const sz of [-0.27, 0.27]) for (let i = 0; i < 3; i++) { const p = loc(t.x, t.z, ry, -0.3 + i * 0.3, sz); person(b, p.x, ty + 0.02, p.z, rng, 0.8); }
+  // Blumenwiese ringsum
+  for (const p of pts) for (let i = 0; i < 9; i++) {
+    const [x, z] = inHex(rng, 0.7), X = p.x + x, Z = p.z + z;
+    if (Math.hypot(X, Z) < 0.8 || Math.hypot(X - t.x, Z - t.z) < 0.55) continue;
+    const g = gh(ctx, X, Z);
+    b.add('cyl6', '#4f7a35', X, g, Z, 0.012, 0.14, 0.012);
+    b.add('sphere', pick(rng, ['#8a5cc7', '#b06ad0', '#d46aa8', '#f2d04a', '#ffffff']), X, g + 0.15, Z, 0.035, 0.03, 0.035);
   }
 }
 
@@ -1049,30 +1105,39 @@ function buildStoneShip(b, pts, rng) {
   for (let i = 0; i < 3; i++) { const p = pick(rng, pts); const [x, z] = inHex(rng, 0.4); sheep(b, p.x + x * 0.5 - Math.sin(ang) * 0.6, top, p.z + z * 0.5 + Math.cos(ang) * 0.6 * -1, rng() * 6); }
 }
 
-// Hof mit Grasdächern, Stabbur (Speicher auf Stelzen), Heureutern und Schafen
-function buildTurfFarm(b, pts, rng) {
-  const logs = '#6b4a33', turf = '#6f8f45';
-  const m = mid(pts), top = m.top;
+function buildTurfFarm(b, pts, rng, ctx) {
+  const logs = '#5e4330', turf = '#5f7f3c';
+  const m = mid(pts);
+  // Blockhaus: liegende Stämme mit Fugen, Grassodendach auf Birkenrinde, Sprossenfenster
   const house = (x, z, w, d, h, ry) => {
-    b.add('box', logs, x, top, z, w, h, d, ry);
-    b.add('roof', turf, x, top + h, z, w * 1.18, h * 0.8, d * 1.14, ry);
-    for (let i = 0; i < 4; i++) { const p = loc(x, z, ry, (rng() - 0.5) * w * 0.8, (rng() - 0.5) * d * 0.4); b.add('sphere', pick(rng, ['#f2d04a', '#ffffff', '#d46aa8']), p.x, top + h + h * 0.55, p.z, 0.03); }
-    const dp = loc(x, z, ry, 0, d / 2 + 0.006);
-    b.add('box', '#3b3330', dp.x, top, dp.z, 0.08, 0.14, 0.01, ry);
-    const wp = loc(x, z, ry, w * 0.25, d / 2 + 0.006);
-    b.add('box', '#ffd45e', wp.x, top + 0.1, wp.z, 0.07, 0.06, 0.01, ry);
+    const y = footing(b, ctx, x, z, w, d, ry, '#6e6a64');
+    b.add('box', '#6e6a64', x, y - 0.02, z, w + 0.03, 0.05, d + 0.03, ry);
+    const n = Math.round(h / 0.035);
+    for (let i = 0; i < n; i++) b.add('box', i % 2 ? logs : shade(logs, 0.85), x, y + 0.03 + i * (h - 0.03) / n, z, w, (h - 0.03) / n, d, ry);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const p = loc(x, z, ry, sx * (w / 2 + 0.01), sz * (d / 2 + 0.01)); b.add('box', shade(logs, 0.75), p.x, y + 0.03, p.z, 0.03, h - 0.03, 0.03, ry); }
+    b.add('roof', '#3b3026', x, y + h, z, w * 1.2, h * 0.75, d * 1.16, ry);
+    b.add('roof', turf, x, y + h + 0.02, z, w * 1.18, h * 0.76, d * 1.14, ry);
+    for (let i = 0; i < 10; i++) { const p = loc(x, z, ry, (rng() - 0.5) * w, (rng() - 0.5) * d * 0.5); b.add(i % 2 ? 'puff' : 'sphere', i % 2 ? '#6f8f45' : pick(rng, ['#f2d04a', '#ffffff', '#d46aa8']), p.x, y + h + h * 0.62, p.z, i % 2 ? 0.1 : 0.025, i % 2 ? 0.05 : 0.025, i % 2 ? 0.1 : 0.025); }
+    const dp = loc(x, z, ry, -w * 0.2, d / 2 + 0.008);
+    b.add('box', '#2f2620', dp.x, y + 0.03, dp.z, 0.08, 0.14, 0.01, ry);
+    for (const lx of [w * 0.22, w * 0.05]) { const wp = loc(x, z, ry, lx, d / 2 + 0.004); windowAt(b, wp.x, y + 0.1, wp.z, ry, 0.06, 0.06, '#e9e2d4', rng() < 0.5 ? '#ffd45e' : '#4d5a66'); }
+    const c = loc(x, z, ry, w * 0.3, 0); b.add('box', '#77716a', c.x, y + h + 0.05, c.z, 0.06, 0.18, 0.06, ry);
   };
   house(m.x, m.z, 0.6, 0.36, 0.26, 0.2);
   house(m.x + 0.1, m.z + 0.55, 0.4, 0.3, 0.22, 1.7);
-  // Stabbur
-  const s = pts[0];
-  for (const [lx, lz] of [[-0.12, -0.1], [0.12, -0.1], [-0.12, 0.1], [0.12, 0.1]]) b.add('box', logs, s.x + lx, top, s.z + lz, 0.05, 0.14, 0.05);
-  b.add('box', '#7a4b2a', s.x, top + 0.14, s.z, 0.34, 0.24, 0.28, 0.5);
-  b.add('roof', turf, s.x, top + 0.38, s.z, 0.42, 0.18, 0.34, 0.5);
+  // Stabbur auf Stelzen mit Steinkappen
+  const s = pts[0], sy = gh(ctx, s.x, s.z);
+  for (const [lx, lz] of [[-0.12, -0.1], [0.12, -0.1], [-0.12, 0.1], [0.12, 0.1]]) { const p = loc(s.x, s.z, 0.5, lx, lz); b.add('box', logs, p.x, sy, p.z, 0.05, 0.13, 0.05, 0.5); b.add('cyl16', '#8a8f95', p.x, sy + 0.12, p.z, 0.08, 0.025, 0.08); }
+  b.add('box', '#7a4b2a', s.x, sy + 0.145, s.z, 0.34, 0.22, 0.28, 0.5);
+  b.add('box', '#8a5a34', s.x, sy + 0.3, s.z, 0.4, 0.06, 0.34, 0.5);
+  b.add('roof', turf, s.x, sy + 0.36, s.z, 0.46, 0.18, 0.38, 0.5);
+  // Zaun aus schrägen Latten (Skigard), Heureuter, Schafe, Brennholz
   const e = pts[pts.length - 1];
-  hayRack(b, e.x - 0.2, top, e.z, 0.8, 0.6);
-  hayRack(b, e.x + 0.15, top, e.z + 0.3, 0.8, 0.5);
-  for (let i = 0; i < 5; i++) { const p = pick(rng, pts); const [x, z] = inHex(rng, 0.55); if (Math.hypot(x, z) > 0.3) sheep(b, p.x + x, top, p.z + z, rng() * 6); }
+  for (let i = 0; i < 12; i++) { const t = i / 11, x = e.x - 0.5 + t * 0.9, z = e.z - 0.45 + t * 0.2, g = gh(ctx, x, z); b.add('box', '#8a7a62', x, g, z, 0.012, 0.16, 0.012); b.add('box', '#9a8a70', x, g + 0.05, z, 0.012, 0.2, 0.01, 0.2, 0, 0.7); }
+  hayRack(b, e.x - 0.2, gh(ctx, e.x - 0.2, e.z), e.z, 0.8, 0.6);
+  hayRack(b, e.x + 0.15, gh(ctx, e.x + 0.15, e.z + 0.3), e.z + 0.3, 0.8, 0.5);
+  { const p = loc(m.x, m.z, 0.2, -0.42, 0.05), g = gh(ctx, p.x, p.z); for (let r = 0; r < 3; r++) for (let i = 0; i < 4 - r; i++) { const q = loc(p.x, p.z, 0.2, 0, -0.1 + i * 0.065 + r * 0.03); lying(b, 'cyl16', '#b08a5a', q.x, g + 0.03 + r * 0.05, q.z, 0.055, 0.2, 0.2 + Math.PI / 2); } }
+  for (let i = 0; i < 7; i++) { const p = pick(rng, pts); const [x, z] = inHex(rng, 0.6); if (Math.hypot(x, z) > 0.3) sheep(b, p.x + x, gh(ctx, p.x + x, p.z + z), p.z + z, rng() * 6); }
 }
 
 // Windpark (Dänemark ist Pionier der Windkraft)

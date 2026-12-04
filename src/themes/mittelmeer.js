@@ -104,8 +104,12 @@ const edgeDist = (x, z, i) => 0.866 - (x * Math.cos(EDGE_A[i]) + z * Math.sin(ED
 const hexHalf = (z, R) => (Math.abs(z) <= R / 2 ? 0.866 * R : Math.max(0, 1.732 * (R - Math.abs(z))));
 
 function person(b, x, y, z, rng, s = 1, color) {
-  b.add('cyl6', color || pick(rng, CLOTHES), x, y, z, 0.08 * s, 0.17 * s, 0.08 * s);
-  b.add('sphere', SKIN, x, y + 0.22 * s, z, 0.075 * s);
+  const c = color || pick(rng, CLOTHES), ry = rng() * 6;
+  for (const k of [-1, 1]) { const l = loc(x, z, ry, k * 0.02 * s, 0); b.add('cyl6', '#2f3440', l.x, y, l.z, 0.032 * s, 0.09 * s, 0.032 * s); }
+  b.add('cyl16', c, x, y + 0.085 * s, z, 0.085 * s, 0.11 * s, 0.065 * s);
+  for (const k of [-1, 1]) { const l = loc(x, z, ry, k * 0.05 * s, 0); b.add('cyl6', c, l.x, y + 0.1 * s, l.z, 0.024 * s, 0.09 * s, 0.024 * s, 0, 0, k * 0.12); }
+  b.add('sphere', SKIN, x, y + 0.235 * s, z, 0.065 * s);
+  b.add('sphere', pick(rng, ['#3a2a20', '#8a6a3a', '#d8b878', '#2a2520']), x, y + 0.255 * s, z, 0.068 * s, 0.04 * s, 0.068 * s);
 }
 
 // Zypresse: schmal und spitz, dunkelgrün

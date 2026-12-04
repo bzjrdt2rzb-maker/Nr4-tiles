@@ -165,3 +165,16 @@ export function adaptiveRim(b, ctx, rng, deco, from = 0.66, to = 0.8) {
 }
 
 export const lerp = (a, b, t) => a + (b - a) * clamp01(t);
+
+// Farbe abdunkeln (Fugen, Schatten in Schalungen): f < 1 dunkler
+export function shade(hex, f = 0.82) {
+  const n = parseInt(hex.slice(1, 7), 16);
+  const c = (v) => Math.round(Math.max(0, Math.min(255, v * f))).toString(16).padStart(2, '0');
+  return '#' + c(n >> 16) + c((n >> 8) & 255) + c(n & 255);
+}
+
+// liegender Zylinder (Stamm, Säulentrommel), zentriert bei (x, z), Achse entlang lokal x von ry; y = Höhe der Achse
+export function lying(b, form, color, x, y, z, diam, len, ry) {
+  const p = loc(x, z, ry, len / 2, 0);
+  b.add(form, color, p.x, y, p.z, diam, len, diam, ry, 0, Math.PI / 2);
+}

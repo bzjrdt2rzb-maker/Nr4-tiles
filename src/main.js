@@ -244,7 +244,15 @@ function terrainEnv(cellAt, supFrameOf) {
       }
       return null;
     },
-    grassOn: (c) => (c.sup ? !!supFrameOf(c)?.def.grass : true),
+    grassOn: (c) => {
+      if (!c.sup) return true;
+      // Gras auch auf Spezialfeldern in offener Landschaft (Bauplätze bleiben frei, siehe terrain.js)
+      const def = supFrameOf(c)?.def;
+      if (!def) return false;
+      if (def.grass != null) return !!def.grass;
+      const t = def.cells[0][2];
+      return t !== waterT() && t !== rockT() && !(T.urbanTypes || ['village']).includes(t);
+    },
     info: typeInfo,
     land: LAND_H, water: heightOf(waterT()), waterType: waterT(), rockType: rockT(),
     relief: Object.fromEntries(Object.entries(T.relief || {}).map(([k, v]) => [k, gradeColor(v)])), shore: gradeColor(T.shore || '#bcae8c'),
