@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { pick, inHex, loc, segment, geoDetail } from '../geo.js';
 import { edgeAngle } from '../hex.js';
-import { gh, footing, boulders, windowAt, adaptiveRim, flowerPatches } from './kit.js';
+import { gh, footing, boulders, windowAt, adaptiveRim, flowerPatches, nearType } from './kit.js';
 
 const WHITE = '#f6f3ec';
 const TERRA = ['#b5562f', '#c0643a', '#a84f2c', '#b8603e'];
@@ -430,6 +430,10 @@ function decoOlive(b, c) {
   for (const [x, z] of spreadIn(c, n, (big ? 0.4 : 0.3) * (0.9 + 0.25 * c.grow))) {
     if (rng() < 0.12) { cypress(b, x, top, z, (0.55 + rng() * 0.15) * g, rng); continue; }
     oliveTree(b, x, top, z, (big ? 1.05 + rng() * 0.3 : 0.75 + rng() * 0.25) * g, rng);
+    // Hain passt sich an: Lavendel unter den Bäumen neben Lavendelfeldern, Mohn neben Kornfeldern
+    const lv = nearType(c, x, z, ['lavender']), wh = nearType(c, x, z, ['wheat']);
+    if (rng() < lv) for (let k = 0; k < 3; k++) { const a = rng() * 6; b.add('sphere', pick(rng, LAV), x + Math.cos(a) * 0.2, top + 0.03, z + Math.sin(a) * 0.2, 0.12, 0.08, 0.12); }
+    else if (rng() < wh) for (let k = 0; k < 4; k++) { const a = rng() * 6; b.add('sphere', '#d63a2a', x + Math.cos(a) * 0.22, top + 0.06, z + Math.sin(a) * 0.22, 0.045, 0.025, 0.045); }
   }
   // Boden: Steine, Feigenkaktus, Netze unter den Bäumen
   for (let i = 0; i < count(c, 2); i++) {
@@ -537,10 +541,24 @@ function decoRock(b, c) {
     const g = c.ground(x, z);
     if (g.e > 0.9 || g.s > 0.05) continue;
     const r = rng();
-    if (g.e < 0.4 && r < 0.3) stonePine(b, x, g.h - 0.02, z, 0.45 + rng() * 0.12, rng);
+    // Berg passt sich an: Lavendelpolster neben Lavendel, mehr Pinien und Oliven neben Hain und Feld
+    const lv = nearType(c, x, z, ['lavender']), gr = nearType(c, x, z, ['olive', 'wheat']);
+    if (g.e < 0.4 + 0.3 * gr && r < 0.3 + 0.3 * gr) { if (rng() < 0.5 * gr) oliveTree(b, x, g.h - 0.02, z, 0.55 + rng() * 0.15, rng); else stonePine(b, x, g.h - 0.02, z, 0.45 + rng() * 0.12, rng); }
+    else if (r < 0.6 && rng() < lv) { b.add('sphere', pick(rng, LAV), x, g.h + 0.02, z, 0.16 + rng() * 0.08, 0.1, 0.14, rng() * 6); b.add('sphere', pick(rng, LAV_TOP), x, g.h + 0.07, z, 0.11, 0.05, 0.1); }
     else if (r < 0.6) b.add('sphere', pick(rng, ['#4f6b3a', '#5a7440', '#566f3c']), x, g.h + 0.02, z, 0.18 + rng() * 0.1, 0.1, 0.16, rng() * 6);
     else if (r < 0.8) agave(b, x, g.h - 0.01, z, 0.8 + rng() * 0.3, rng);
     else { const s = 0.1 + rng() * 0.1; b.add('rock', pick(rng, ['#cbbfa8', '#bcb09a', '#d8cdb5']), x, g.h - 0.02, z, s, s * 0.8, s, rng() * 6); }
+  }
+  // Hänge neben Lavendel blühen, neben dem Hain wachsen Oliven und Pinien hinauf
+  for (let i = 0; i < count(c, 8); i++) {
+    const [x, z] = c.raw();
+    const lv = nearType(c, x, z, ['lavender']), ol = nearType(c, x, z, ['olive']);
+    if (rng() > Math.max(lv, ol)) continue;
+    const g = c.ground(x, z);
+    if (g.e > 1.2 || g.s > 0.05) continue;
+    if (lv >= ol) { b.add('sphere', pick(rng, LAV), x, g.h + 0.01, z, 0.15, 0.09, 0.13, rng() * 6); b.add('sphere', pick(rng, LAV_TOP), x, g.h + 0.06, z, 0.1, 0.05, 0.09); }
+    else if (rng() < 0.6) oliveTree(b, x, g.h - 0.02, z, 0.5 + rng() * 0.15, rng);
+    else stonePine(b, x, g.h - 0.02, z, 0.42 + rng() * 0.1, rng);
   }
   if (c.frac === 1) {
     let best = null;
@@ -1577,7 +1595,9 @@ export default {
   start: ['wheat', 'olive', 'village', 'wheat', 'sea', 'rock', 'lavender'],
   waterType: 'sea',
   mountainType: 'rock',
-  relief: { low: '#959763', rock: '#bdb09a', dark: '#968873', snow: '#d4c9b4' },
+  relief: { low: '#959763', rock: '#bdb09a', dark: '#968873', snow: '#d4c9b4', wet: '#6f6656', flower: '#8a74ae' },
+  // Gebirge passt sich den Nachbarn an: grüne Hänge neben Hain und Feld, nasser Fels am Meer, Lavendel an den Hängen
+  affinity: { olive: 'green', wheat: 'green', sea: 'wet', lavender: 'flower' },
   shore: '#d8c391',
   terrains: {
     wheat: { surface: 'grass', name: 'Kornfeld', glyph: 'wheat', ink: '#FFF7DC', rough: 0.95, color: '#ccaa52', side: '#8f6e44', ui: '#c99a2e', weight: 21, deco: decoWheat },

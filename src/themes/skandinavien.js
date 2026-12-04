@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { pick, inHex, loc, segment, pine } from '../geo.js';
 import { edgeAngle } from '../hex.js';
-import { rod, gh, footing, drape, cable, cableAt, pylon, steam, boulders, windowAt, chalet, adaptiveRim, shade, lying, flowerPatches } from './kit.js';
+import { rod, gh, footing, drape, cable, cableAt, pylon, steam, boulders, windowAt, chalet, adaptiveRim, shade, lying, flowerPatches, nearType } from './kit.js';
 
 const WHITE = '#f5faff';
 const TRIM = '#f4f1ea';
@@ -242,9 +242,21 @@ function decoForest(b, c) {
   const n = big ? 7 : count(c, dense ? 9 : 7 + rng() * 2);
   const greens = big ? ['#1f5f45', '#276b45', '#2e7d6a', '#245c3d'] : GREENS;
   for (const [x, z] of spreadIn(c, n, (big ? 0.36 : 0.25) * (0.9 + 0.25 * c.grow))) {
-    if (rng() < 0.22) { birch(b, x, top, z, (0.55 + rng() * 0.25) * g, rng); continue; }
+    // Waldrand passt sich an: neben Schnee verschneite Tannen, neben Wiese und Wasser mehr helle Birken
+    const sn = nearType(c, x, z, ['snow']), open = nearType(c, x, z, ['meadow', 'water']);
+    if (rng() < 0.22 * (1 - sn) + 0.45 * open) { birch(b, x, top, z, (0.55 + rng() * 0.25) * g, rng); continue; }
     const s = (big ? 0.85 + rng() * 0.45 : dense ? 0.6 + rng() * 0.3 : 0.5 + rng() * 0.3) * g;
-    pine(b, x, top, z, s, rng, greens, null);
+    pine(b, x, top, z, s, rng, sn > 0.3 ? ['#2a5a48', '#2f6250', '#25503f'] : greens, rng() < sn * 1.3 ? '#f2f6fa' : null);
+  }
+  // Übergänge am Waldrand: Schneewehen zum Schnee, Schilf zum Wasser, Blumen zur Wiese
+  for (let i = 0; i < count(c, 6); i++) {
+    const [x, z] = c.raw();
+    const sn = nearType(c, x, z, ['snow']), wa = nearType(c, x, z, ['water']), me = nearType(c, x, z, ['meadow']);
+    const gr = c.ground(x, z);
+    if (gr.s > 0.3) continue;
+    if (rng() < sn) b.add('puff', '#eef2f6', x, gr.h - 0.02, z, 0.22, 0.06, 0.18, rng() * 6);
+    else if (rng() < wa) for (let k = 0; k < 4; k++) b.add('cyl6', pick(rng, ['#6d8a3e', '#5d7a3e', '#8a8a4a']), x + (rng() - 0.5) * 0.08, gr.h, z + (rng() - 0.5) * 0.08, 0.01, 0.13 + rng() * 0.06, 0.01, 0, (rng() - 0.5) * 0.3);
+    else if (rng() < me) { b.add('cyl6', '#4f7a34', x, gr.h, z, 0.012, 0.1, 0.012); b.add('cone6', pick(rng, ['#8a5cc7', '#d46aa8', '#f4f1ea']), x, gr.h + 0.08, z, 0.04, 0.14, 0.04); }
   }
   // Waldboden: Steine, Pilze, Farn
   for (let i = 0; i < count(c, 2); i++) {
@@ -362,8 +374,21 @@ function decoRock(b, c) {
     const [x, z] = c.raw();
     const g = c.ground(x, z);
     if (g.e > 0.9 || g.s > 0.05) continue;
-    if (g.e < 0.45 && rng() < 0.45) pine(b, x, g.h - 0.02, z, 0.32 + rng() * 0.15, rng, GREENS, null);
-    else { const s = 0.1 + rng() * 0.1; b.add('rock', pick(rng, ['#8a9099', '#7d848c', '#9aa1a9']), x, g.h - 0.02, z, s, s * 0.8, s, rng() * 6); }
+    // Berg passt sich an: neben Schnee verschneite Latschen und Schneewehen, neben Wald mehr Bäume, am Wasser bemooste Steine
+    const sn = nearType(c, x, z, ['snow']), fo = nearType(c, x, z, ['forest', 'meadow']), wa = nearType(c, x, z, ['water']);
+    if (g.e < 0.45 + 0.35 * fo && rng() < 0.45 + 0.4 * fo) pine(b, x, g.h - 0.02, z, 0.32 + rng() * 0.15 + 0.15 * fo, rng, GREENS, rng() < sn * 1.4 ? '#f2f6fa' : null);
+    else if (rng() < sn) b.add('puff', '#eef2f6', x, g.h - 0.02, z, 0.24, 0.07, 0.2, rng() * 6);
+    else { const s = 0.1 + rng() * 0.1; b.add('rock', rng() < wa ? pick(rng, ['#5f6a5c', '#566152']) : pick(rng, ['#8a9099', '#7d848c', '#9aa1a9']), x, g.h - 0.02, z, s, s * 0.8, s, rng() * 6); }
+  }
+  // am Waldrand wächst der Wald den Hang hinauf, neben Wiese einzelne Birken
+  for (let i = 0; i < count(c, 8); i++) {
+    const [x, z] = c.raw();
+    const fo = nearType(c, x, z, ['forest']), me = nearType(c, x, z, ['meadow']);
+    if (rng() > Math.max(fo, 0.6 * me)) continue;
+    const g = c.ground(x, z);
+    if (g.e > 1.3 || g.s > 0.05) continue;
+    if (fo >= me) pine(b, x, g.h - 0.03, z, 0.36 + rng() * 0.22, rng, GREENS, g.e > 1.0 ? '#f2f6fa' : null);
+    else birch(b, x, g.h - 0.03, z, 0.4 + rng() * 0.15, rng);
   }
   if (c.frac === 1) {
     // Steinmännchen auf dem höchsten Punkt
@@ -2073,7 +2098,9 @@ export default {
   // Gelände: Wasser liegt tiefer, Berge wachsen als zusammenhängendes Relief (terrain.js)
   waterType: 'water',
   mountainType: 'rock',
-  relief: { low: '#77895a', rock: '#868d94', dark: '#61676e', snow: '#eef3f8' },
+  relief: { low: '#77895a', rock: '#868d94', dark: '#61676e', snow: '#eef3f8', wet: '#4c5458', flower: '#7f6aa6' },
+  // Gebirge passt sich den Nachbarn an: Schnee neben Eis und Schnee, Bergwiesen neben Wiese und Wald, nasser Fels am Wasser
+  affinity: { snow: 'snow', meadow: 'green', forest: 'green', water: 'wet' },
   shore: '#bba985',
   // Alter Spielstand aus "Winterland": Speziallandschaften und Felder, die es nicht mehr gibt, werden ersetzt
   legacy: {

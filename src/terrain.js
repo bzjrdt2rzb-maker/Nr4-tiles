@@ -131,6 +131,49 @@ export function createTerrain(env) {
     const o = hexToWorld(q, r);
     return env.sideType(c, wedgeIndex(x - o.x, z - o.z));
   }
+  // Einfluss der Umgebung auf das Gebirge: welche Feldarten liegen in der Nähe (Radius ~0,8)?
+  // env.affinity: { Feldart: 'snow' | 'green' | 'wet' | 'flower' } -> Anteile 0..1 je Wirkung
+  const AFF_K = [];
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2; AFF_K.push([Math.cos(a) * 0.45, Math.sin(a) * 0.45]); }
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + 0.1; AFF_K.push([Math.cos(a) * 0.85, Math.sin(a) * 0.85]); }
+  const affCache = new Map();
+  const NO_AFF = { snow: 0, green: 0, wet: 0, flower: 0 };
+  function affinityAt(x, z) {
+    if (!env.affinity) return NO_AFF;
+    const k = Math.round(x * 40) + ',' + Math.round(z * 40);
+    let v = affCache.get(k);
+    if (v) return v;
+    v = { snow: 0, green: 0, wet: 0, flower: 0 };
+    let n = 0;
+    for (const [ox, oz] of AFF_K) {
+      const t = kindAt(x + ox, z + oz);
+      if (t == null) continue;
+      n++;
+      const f = env.affinity[t];
+      if (f) v[f]++;
+    }
+    if (n) for (const f in v) v[f] = Math.min(1, (v[f] / n) * 2.3);
+    affCache.set(k, v);
+    return v;
+  }
+  // Gebirgsfarbe aus Höhe, Steilheit und Umgebung: steil = dunkler Fels, flach und tief = Bergwiese, hoch = Schnee.
+  // Neben Schnee reicht der Schnee weit herab, neben Wiese/Wald wächst die Bergwiese höher, neben Wasser ist der Fels
+  // unten nass und dunkel mit Moos, neben Blumenfeldern (Lavendel) blühen die unteren Hänge.
+  function reliefMix(e, up, snowLine, A, jit, out) {
+    const steep = smooth(0.82, 0.5, up);
+    const green = smooth(0.62 + 1.2 * A.green + 0.25 * A.wet, 0.3, e) * smooth(0.7 - 0.32 * A.green, 0.88 - 0.26 * A.green, up);
+    const sn = smooth(snowLine - 0.16, snowLine + 0.1, e) * smooth(0.34 - 0.26 * A.snow, 0.58 - 0.32 * A.snow, up);
+    const wet = A.wet * smooth(1.0, 0.1, e);
+    // auch steile Hänge: bemoost und bewachsen neben Wald/Wiese, nass und moosig am Wasser, blühend neben Lavendel
+    const low = smooth(1.5, 0.3, e);
+    const moss = Math.min(1, green + 0.8 * A.green * low + 0.4 * wet);
+    out.copy(col(relief.rock)).lerp(col(relief.dark), steep);
+    if (wet && relief.wet) out.lerp(col(relief.wet), 0.9 * wet);
+    out.lerp(col(relief.low), moss);
+    if (A.flower && relief.flower) out.lerp(col(relief.flower), Math.min(0.85, A.flower * Math.max(green, 0.75 * low)));
+    out.lerp(col(relief.snow), sn).multiplyScalar(jit * (1 - 0.22 * wet));
+    return { sn, det: [moss * 0.7, (1 - moss * 0.7) * (1 - sn), 0.25 * wet * (1 - sn), sn] };
+  }
   // Grundfarbe, Wandfarbe, Rauheit und Oberflächen-Anteile je Feldart (Wasser: Ufersand darunter)
   const typeCache = new Map();
   function typeData(t) {
@@ -448,18 +491,16 @@ export function createTerrain(env) {
       const ux = b.x - a.x, uy = b.h - a.h, uz = b.z - a.z, vx = c.x - a.x, vy = c.h - a.h, vz = c.z - a.z;
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       const up = Math.abs(ny) / Math.hypot(nx, ny, nz);
-      const snowLine = 1.35 + 0.45 * (vnoise(cx * 1.7, cz * 1.7) - 0.5);
+      const A = affinityAt(cx, cz);
+      const snowLine = 1.35 + 0.45 * (vnoise(cx * 1.7, cz * 1.7) - 0.5) - 1.5 * A.snow + 0.6 * A.green;
       if (realWater) {
-        // fließende Übergänge: steil = dunkler Fels, flach und tief = Bergwiese, hoch = Schnee
-        const steep = smooth(0.8, 0.5, up), green = smooth(0.62, 0.3, e) * smooth(0.68, 0.86, up);
-        const sn = smooth(snowLine - 0.14, snowLine + 0.1, e) * smooth(0.36, 0.58, up);
-        tmp.copy(col(relief.rock)).lerp(col(relief.dark), steep).lerp(col(relief.low), green).lerp(col(relief.snow), sn).multiplyScalar(jit);
-        return { mul, rc: tmp.clone(), rough: rough0 + (0.9 - rough0) * sn, det: [green * 0.7, (1 - green * 0.7) * (1 - sn), 0, sn], mt: 1 };
+        const R = reliefMix(e, up, snowLine, A, jit, tmp);
+        return { mul, rc: tmp.clone(), rough: rough0 + (0.9 - rough0) * R.sn, det: R.det, mt: 1 };
       }
       let base, rough = rough0, det;
-      if (e > snowLine && up > 0.42) { base = relief.snow; rough = 0.9; det = [0, 0, 0, 1]; }
-      else if (up < 0.5) { base = relief.dark; det = [0, 1, 0, 0]; }
-      else if (e < 0.55 && up > 0.72) { base = relief.low; det = [0.65, 0.35, 0, 0]; }
+      if (e > snowLine && up > 0.42 - 0.15 * A.snow) { base = relief.snow; rough = 0.9; det = [0, 0, 0, 1]; }
+      else if (up < 0.5) { base = A.wet > 0.4 && e < 0.8 ? relief.wet || relief.dark : relief.dark; det = [0, 1, 0, 0]; }
+      else if (e < 0.55 + 0.7 * A.green && up > 0.72 - 0.12 * A.green) { base = A.flower > 0.4 && relief.flower ? relief.flower : relief.low; det = [0.65, 0.35, 0, 0]; }
       else { base = relief.rock; det = [0, 1, 0, 0]; }
       return { mul, rc: col(base).clone().multiplyScalar(jit), rough, det, mt: 0 };
       // (Wasser und Ufer mischt face() pro Eckpunkt dazu)
@@ -532,7 +573,7 @@ export function createTerrain(env) {
     const acc = new Float32Array(verts.length * 3);
     const P = g.attributes.position.array, Nn = g.attributes.normal.array;
     const Cc = g.attributes.color.array, Dd = g.attributes.aDet.array, Ss = g.attributes.aSurf.array;
-    const rockC = col(relief.rock), darkC = col(relief.dark), lowC = col(relief.low), snowC = col(relief.snow), mc = new THREE.Color();
+    const mc = new THREE.Color();
     for (let t = 0; t < topIds.length; t += 5) {
       const i0 = topIds[t] * 3;
       const ax = P[i0], ay = P[i0 + 1], az = P[i0 + 2];
@@ -560,12 +601,11 @@ export function createTerrain(env) {
         // Gebirge: Farbe je Eckpunkt aus Höhe und (weicher) Steilheit -> keine Treppen an Schneegrenze und Felsbändern
         if (topIds[t + 4] && v.s < 0.05) {
           const wx = o.x + v.x, wz = o.z + v.z, e = v.e;
-          const snowLine = 1.35 + 0.45 * (vnoise(wx * 1.7, wz * 1.7) - 0.5);
-          const steep = smooth(0.82, 0.5, up), green = smooth(0.62, 0.3, e) * smooth(0.7, 0.88, up);
-          const sn = smooth(snowLine - 0.16, snowLine + 0.1, e) * smooth(0.34, 0.58, up);
+          const A = affinityAt(wx, wz);
+          const snowLine = 1.35 + 0.45 * (vnoise(wx * 1.7, wz * 1.7) - 0.5) - 1.5 * A.snow + 0.6 * A.green;
           const jit = 0.95 + vnoise(wx * 9.1, wz * 9.1) * 0.1;
-          mc.copy(rockC).lerp(darkC, steep).lerp(lowC, green).lerp(snowC, sn).multiplyScalar(jit);
-          const D4 = [green * 0.7, (1 - green * 0.7) * (1 - sn), 0, sn];
+          const R = reliefMix(e, up, snowLine, A, jit, mc);
+          const sn = R.sn, D4 = R.det;
           if (v.pk > 0) { mc.lerp(v.pc, v.pk); if (v.pd) for (let j = 0; j < 4; j++) D4[j] += (v.pd[j] - D4[j]) * v.pk; }
           Cc[m] = mc.r; Cc[m + 1] = mc.g; Cc[m + 2] = mc.b;
           Dd[m / 3 * 4] = D4[0]; Dd[m / 3 * 4 + 1] = D4[1]; Dd[m / 3 * 4 + 2] = D4[2]; Dd[m / 3 * 4 + 3] = D4[3];
@@ -583,7 +623,7 @@ export function createTerrain(env) {
     // Wasser bis zwei Felder weit? (fürs Spiegelbild)
     nearWater: waterNear,
     // nach jeder Änderung am Spielfeld aufrufen
-    invalidate() { shapeCache.clear(); nearCache.clear(); natCache.clear(); },
+    invalidate() { shapeCache.clear(); nearCache.clear(); natCache.clear(); affCache.clear(); },
     // Grafikstufe: n = Unterteilung, water = echter Seegrund mit Wasserfläche
     setDetail({ n = 8, water = false } = {}) {
       const changed = n !== N || water !== realWater;

@@ -1,6 +1,7 @@
 // Werkzeugkiste für Speziallandschaften und einzigartige Felder, die im echten Gelände stehen.
 // ctx.ground(x, z) -> { h, s, e, w }: Geländehöhe (h), Wasseranteil (s), Gebirgshöhe (e), Bauplatz (w)
 import { pick, loc, geoDetail } from '../geo.js';
+import { edgeAngle } from '../hex.js';
 
 export const gh = (ctx, x, z) => ctx.ground(x, z).h;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -199,4 +200,20 @@ export function flowerPatches(b, c, n, colors, o = {}) {
       }
     }
   }
+}
+
+// Wie nah liegt (x, z) an einer Kante, hinter der eine der Feldarten beginnt (Nachbarfeld oder andere Hälfte
+// des eigenen Feldes)? 1 = direkt an der Kante, 0 = weit weg. Damit passen sich Wald und Berg der Umgebung an.
+const EDGE_ANG = [0, 1, 2, 3, 4, 5].map(edgeAngle);
+export function nearType(c, x, z, types) {
+  let best = 0;
+  for (let i = 0; i < 6; i++) {
+    const t = c.nbSides?.[i], own = c.sides?.[i];
+    const hit = types.includes(t) ? 1 : types.includes(own) ? 0.8 : 0;
+    if (!hit) continue;
+    const d = 0.866 - (x * Math.cos(EDGE_ANG[i]) + z * Math.sin(EDGE_ANG[i]));
+    const t01 = Math.max(0, Math.min(1, (0.8 - d) / 0.75));
+    best = Math.max(best, hit * t01 * t01 * (3 - 2 * t01));
+  }
+  return best;
 }

@@ -257,6 +257,7 @@ function terrainEnv(cellAt, supFrameOf, world = false) {
     },
     info: typeInfo,
     land: LAND_H, water: heightOf(waterT()), waterType: waterT(), rockType: rockT(),
+    affinity: T.affinity || null,
     relief: Object.fromEntries(Object.entries(T.relief || {}).map(([k, v]) => [k, gradeColor(v)])), shore: gradeColor(T.shore || '#bcae8c'),
     detOf,
   };
