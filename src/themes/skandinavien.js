@@ -246,7 +246,7 @@ function decoForest(b, c) {
     const sn = nearType(c, x, z, ['snow']), open = nearType(c, x, z, ['meadow', 'water']);
     if (rng() < 0.22 * (1 - sn) + 0.45 * open) { birch(b, x, top, z, (0.55 + rng() * 0.25) * g, rng); continue; }
     const s = (big ? 0.85 + rng() * 0.45 : dense ? 0.6 + rng() * 0.3 : 0.5 + rng() * 0.3) * g;
-    pine(b, x, top, z, s, rng, sn > 0.3 ? ['#2a5a48', '#2f6250', '#25503f'] : greens, rng() < sn * 1.3 ? '#f2f6fa' : null);
+    pine(b, x, top, z, s, rng, sn > 0.3 ? ['#2a5a48', '#2f6250', '#25503f'] : greens, rng() < sn * 2 ? '#f2f6fa' : null);
   }
   // Übergänge am Waldrand: Schneewehen zum Schnee, Schilf zum Wasser, Blumen zur Wiese
   for (let i = 0; i < count(c, 6); i++) {

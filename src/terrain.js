@@ -153,7 +153,7 @@ export function createTerrain(env) {
       const f = env.affinity[t];
       if (f) v[f]++;
     }
-    if (n) for (const f in v) v[f] = Math.min(1, (v[f] / n) * 3.2);
+    if (n) for (const f in v) v[f] = Math.min(1, (v[f] / n) * 4.5);
     affCache.set(k, v);
     return v;
   }
@@ -163,17 +163,17 @@ export function createTerrain(env) {
   function reliefMix(e, up, snowLine, A, jit, out) {
     const steep = smooth(0.82, 0.5, up);
     const green = smooth(0.62 + 1.2 * A.green + 0.25 * A.wet, 0.3, e) * smooth(0.7 - 0.32 * A.green, 0.88 - 0.26 * A.green, up);
-    const sn = smooth(snowLine - 0.16, snowLine + 0.1, e) * smooth(0.34 - 0.26 * A.snow, 0.58 - 0.32 * A.snow, up);
+    const sn = Math.min(1, smooth(snowLine - 0.16, snowLine + 0.1, e) * smooth(0.34 - 0.3 * A.snow, 0.58 - 0.45 * A.snow, up) + 0.55 * A.snow * smooth(0.05, 0.5, e));
     const wet = A.wet * smooth(1.0, 0.1, e);
     // auch steile Hänge: bemoost und bewachsen neben Wald/Wiese, nass und moosig am Wasser, blühend neben Lavendel
     const low = smooth(1.9, 0.3, e);
-    const moss = Math.min(1, green + A.green * low * 1.1 + 0.5 * wet);
+    const moss = Math.min(1, green + A.green * low * 1.5 + 0.7 * wet);
     out.copy(col(relief.rock)).lerp(col(relief.dark), steep);
     if (wet && relief.wet) out.lerp(col(relief.wet), Math.min(1, 1.1 * wet));
     out.lerp(col(relief.low), moss);
     // neben Wald/Wiese kräftiges Grün statt blasser Bergwiese
-    if (A.green && relief.lush) out.lerp(col(relief.lush), Math.min(0.9, A.green * low * 1.1));
-    if (A.flower && relief.flower) out.lerp(col(relief.flower), Math.min(0.92, A.flower * Math.max(green, low) * 1.15));
+    if (A.green && relief.lush) out.lerp(col(relief.lush), Math.min(0.95, A.green * low * 1.5));
+    if (A.flower && relief.flower) out.lerp(col(relief.flower), Math.min(0.95, A.flower * Math.max(green, low) * 1.5));
     out.lerp(col(relief.snow), sn).multiplyScalar(jit * (1 - 0.22 * wet));
     return { sn, det: [moss * 0.7, (1 - moss * 0.7) * (1 - sn), 0.25 * wet * (1 - sn), sn] };
   }
@@ -495,17 +495,14 @@ export function createTerrain(env) {
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       const up = Math.abs(ny) / Math.hypot(nx, ny, nz);
       const A = affinityAt(cx, cz);
-      const snowLine = 1.35 + 0.45 * (vnoise(cx * 1.7, cz * 1.7) - 0.5) - 1.7 * A.snow + 0.7 * A.green;
+      const snowLine = 1.35 + 0.45 * (vnoise(cx * 1.7, cz * 1.7) - 0.5) - 2.3 * A.snow + 0.8 * A.green;
       if (realWater) {
         const R = reliefMix(e, up, snowLine, A, jit, tmp);
         return { mul, rc: tmp.clone(), rough: rough0 + (0.9 - rough0) * R.sn, det: R.det, mt: 1 };
       }
-      let base, rough = rough0, det;
-      if (e > snowLine && up > 0.42 - 0.15 * A.snow) { base = relief.snow; rough = 0.9; det = [0, 0, 0, 1]; }
-      else if (up < 0.5) { base = A.wet > 0.4 && e < 0.8 ? relief.wet || relief.dark : relief.dark; det = [0, 1, 0, 0]; }
-      else if (e < 0.55 + 0.7 * A.green && up > 0.72 - 0.12 * A.green) { base = A.flower > 0.4 && relief.flower ? relief.flower : relief.low; det = [0.65, 0.35, 0, 0]; }
-      else { base = relief.rock; det = [0, 1, 0, 0]; }
-      return { mul, rc: col(base).clone().multiplyScalar(jit), rough, det, mt: 0 };
+      // einfache Stufen: dieselbe Mischung, nur je Dreieck statt je Eckpunkt
+      const R = reliefMix(e, up, snowLine, A, jit, tmp);
+      return { mul, rc: tmp.clone(), rough: rough0 + (0.9 - rough0) * R.sn, det: R.det, mt: 0 };
       // (Wasser und Ufer mischt face() pro Eckpunkt dazu)
     }
 
@@ -605,7 +602,7 @@ export function createTerrain(env) {
         if (topIds[t + 4] && v.s < 0.05) {
           const wx = o.x + v.x, wz = o.z + v.z, e = v.e;
           const A = affinityAt(wx, wz);
-          const snowLine = 1.35 + 0.45 * (vnoise(wx * 1.7, wz * 1.7) - 0.5) - 1.7 * A.snow + 0.7 * A.green;
+          const snowLine = 1.35 + 0.45 * (vnoise(wx * 1.7, wz * 1.7) - 0.5) - 2.3 * A.snow + 0.8 * A.green;
           const jit = 0.95 + vnoise(wx * 9.1, wz * 9.1) * 0.1;
           const R = reliefMix(e, up, snowLine, A, jit, mc);
           const sn = R.sn, D4 = R.det;
