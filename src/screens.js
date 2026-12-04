@@ -123,11 +123,11 @@ export function createMenu(ctx) {
     const ctl = {
       touch: [[t('tTap'), t('tTapD')], [t('tTwist'), t('tTwistD')], [t('tDouble'), t('tDoubleD')], [t('tDrag'), t('tDragD')], [t('tPan'), t('tPanD')], [t('tPinch'), t('tPinchD')]],
       mouse: [[t('mMove'), t('mMoveD')], [t('mClick'), t('mClickD')], [t('mDouble'), t('mDoubleD')], [t('mRight'), t('mRightD')], [t('mRDrag'), t('mRDragD')], [t('mDrag'), t('mDragD')], [t('mWheel'), t('mWheelD')]],
-      keys: ['moveUp', 'place', 'rotate', 'rotateBack', 'autoRotate', 'cancel', 'camLeft', 'camRight', 'zoomIn', 'zoomOut', 'panUp', 'undo', 'menu'].map((a) => [
+      keys: ['moveUp', 'place', 'rotate', 'rotateBack', 'autoRotate', 'auto', 'cancel', 'camLeft', 'camRight', 'zoomIn', 'zoomOut', 'panUp', 'undo', 'menu'].map((a) => [
         a === 'moveUp' ? [K.moveUp, K.moveLeft, K.moveDown, K.moveRight].map((x) => kbd(x[0])).join(' ') : a === 'panUp' ? [K.panUp, K.panLeft, K.panDown, K.panRight].map((x) => kbd(x[0])).join(' ') : (a === 'undo' ? kbd('Ctrl') + ' + ' : '') + (K[a] || []).map(kbd).join(' '),
         a === 'moveUp' ? t('pStickD') : a === 'panUp' ? t('mDragD') : t('a_' + a),
       ]),
-      pad: [[t('pStick'), t('pStickD')], [t('pRStick'), t('pRStickD')], [padBtn('A', '#16a34a'), t('pAD')], [padBtn('B', '#dc2626'), t('pBD')], [`${kbd('LB')} ${kbd('RB')}`, t('pLRD')], [`${kbd('L3')} ${kbd('R3')}`, t('pStickPressD')], [`${kbd('LT')} ${kbd('RT')}`, t('pTrigD')], [padBtn('Y', '#ca8a04'), t('pYD')], [kbd('Start'), t('pStartD')]],
+      pad: [[t('pStick'), t('pStickD')], [t('pRStick'), t('pRStickD')], [padBtn('A', '#16a34a'), t('pAD')], [padBtn('B', '#dc2626'), t('pBD')], [`${kbd('LB')} ${kbd('RB')}`, t('pLRD')], [`${kbd('L3')} ${kbd('R3')}`, t('pStickPressD')], [`${kbd('LT')} ${kbd('RT')}`, t('pTrigD')], [padBtn('Y', '#ca8a04'), t('pYD')], [kbd('Back'), t('pBackD')], [kbd('Start'), t('pStartD')]],
     };
     const tabs = [['touch', 'hand', t('cTouch')], ['mouse', 'mouse', t('cMouse')], ['keys', 'keyboard', t('cKeys')], ['pad', 'gamepad', t('cPad')]];
     body.innerHTML = `<section>

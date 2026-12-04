@@ -5,9 +5,9 @@ export const store = {
   del(k) { try { localStorage.removeItem(k); } catch { /* egal */ } },
 };
 
-export const ACTIONS = ['place', 'rotate', 'rotateBack', 'autoRotate', 'cancel', 'undo', 'menu', 'camLeft', 'camRight', 'zoomIn', 'zoomOut', 'moveUp', 'moveDown', 'moveLeft', 'moveRight', 'panUp', 'panDown', 'panLeft', 'panRight'];
+export const ACTIONS = ['place', 'rotate', 'rotateBack', 'autoRotate', 'auto', 'cancel', 'undo', 'menu', 'camLeft', 'camRight', 'zoomIn', 'zoomOut', 'moveUp', 'moveDown', 'moveLeft', 'moveRight', 'panUp', 'panDown', 'panLeft', 'panRight'];
 export const DEFAULT_KEYS = {
-  place: ['Enter', ' '], rotate: ['r'], rotateBack: ['f'], autoRotate: ['t'], cancel: ['Backspace'], undo: ['z'], menu: ['Escape'],
+  place: ['Enter', ' '], rotate: ['r'], rotateBack: ['f'], autoRotate: ['t'], auto: ['p'], cancel: ['Backspace'], undo: ['z'], menu: ['Escape'],
   camLeft: ['q'], camRight: ['e'], zoomIn: ['+', '='], zoomOut: ['-'],
   moveUp: ['ArrowUp'], moveDown: ['ArrowDown'], moveLeft: ['ArrowLeft'], moveRight: ['ArrowRight'],
   panUp: ['w'], panDown: ['s'], panLeft: ['a'], panRight: ['d'],

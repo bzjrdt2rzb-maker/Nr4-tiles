@@ -150,6 +150,16 @@ button { font: inherit; color: inherit; }
 .bottom .btn { height: 3.25rem; }
 .bottom .btn.primary { padding: 0 var(--s5); }
 #btnPlace:not(.hidden) { animation: popin 280ms var(--ease-back); }
+/* Auto-Bau: Knopf leuchtet, solange das Spiel selbst setzt; Tempo-Knopf zeigt 1× / 2× / 4× */
+#btnAuto[aria-pressed="true"] { background: linear-gradient(180deg, rgb(52 211 153 / 0.9), rgb(5 150 105 / 0.92)); border-color: rgb(167 243 208 / 0.7); box-shadow: var(--sh-inset), 0 0 18px rgb(52 211 153 / 0.55); }
+#btnAuto[aria-pressed="true"] .i { animation: autoPulse 1.2s ease-in-out infinite; }
+@keyframes autoPulse { 50% { opacity: 0.55; } }
+#btnAutoSpeed { flex-direction: column; gap: 0; line-height: 1; }
+#btnAutoSpeed .i { width: 1.05rem; height: 1.05rem; }
+#btnAutoSpeed b { font-size: 0.875rem; }
+#btnAutoSpeed:not(.hidden) { animation: popin 280ms var(--ease-back); }
+/* während des Auto-Baus: nur Menü, Pause und Tempo */
+.auto-on #btnUndo, .auto-on #btnRotate, .auto-on #btnCancel, .auto-on #btnPlace, .auto-on #coach { display: none; }
 @keyframes popin { from { transform: scale(0.6); opacity: 0; } }
 
 /* Meldungen */
@@ -367,8 +377,8 @@ input[type="range"]::-moz-range-thumb { width: 1.5rem; height: 1.5rem; border: 0
   .label { max-width: 11rem; }
   .bottom { gap: 0.375rem; }
   .bottom .btn.primary { padding: 0 var(--s4); }
-  #btnRotate span { display: none; }
-  #btnRotate { width: 3.25rem; padding: 0; border-radius: 50%; }
+  #btnRotate span, #btnAuto span { display: none; }
+  #btnRotate, #btnAuto { width: 3.25rem; padding: 0; border-radius: 50%; }
   .title { font-size: 2.5rem; }
 }
 @media (max-height: 560px) { .menu-card { height: 100%; } .hero img { display: none; } }

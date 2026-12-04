@@ -324,6 +324,7 @@ function genPiece() {
 }
 
 function newGame(gmode, theme, preview = false) {
+  if (auto.on) setAuto(false, true);
   applyTheme(theme);
   G = {
     themeId: theme.id, mode: gmode, score: 0, energy: START_ENERGY, placed: 0, over: false,
@@ -359,6 +360,7 @@ function pushHistory() {
 }
 function undo() {
   if (!G || G.mode !== 'sandbox' || !G.history.length) return;
+  autoYield();
   deserialize(G.history.pop(), true);
   rebuildAll();
   updateHUD();
@@ -929,6 +931,7 @@ function resolveRainbow(c) {
 
 let hitstop = 0;
 function tryPlace() {
+  autoYield();
   if (!G || G.over || !ghostHex) return;
   const piece = G.queue[0];
   const res = validate(piece, ghostHex[0], ghostHex[1], G.rot);
@@ -1067,6 +1070,7 @@ function tryPlace() {
 
 function celebrateLandmark({ def, bp, isNew }) {
   const cc = centroid(bp.cells);
+  if (auto.on) auto.wait = 1.6; // Auto-Bau: kurz innehalten und feiern
   hitstop = 0.07;
   shake(0.55);
   gfx.flashAt(cc.x, 2.2, cc.z, 40);
@@ -1082,6 +1086,7 @@ function celebrateLandmark({ def, bp, isNew }) {
 
 function rotatePiece(dir = 1) {
   if (!G || G.over) return;
+  autoYield();
   G.rot = (G.rot + dir + 6) % 6;
   rebuildGhost();
   updateHUD({ spin: true });
@@ -1264,7 +1269,7 @@ function scorePlacement(piece, q, r, rot) {
       touch++;
       if (sideOf(nb, (d + 3) % 6) === c.spec) fit++;
     }
-    return { pts: 0, rank: fit + touch * 0.1 };
+    return { pts: 0, rank: fit + touch * 0.1, ext: touch };
   }
   const specs = res.cells.map((c) => (c.spec === 'rainbow' ? resolveRainbow(c) : c.spec));
   const newKeys = new Set(res.cells.map((c) => key(c.q, c.r)));
@@ -1313,7 +1318,7 @@ function scorePlacement(piece, q, r, rot) {
   } finally {
     for (const [k, ex] of saved) { if (ex) G.cells.set(k, ex); else G.cells.delete(k); }
   }
-  return { pts, rank: pts + extra };
+  return { pts, rank: pts + extra, ext: external };
 }
 
 // Drehungen, die sich wirklich unterscheiden
@@ -1337,6 +1342,7 @@ function bestRotation(piece, q, r, cur = 0) {
 // Teil optimal drehen (Doppeltippen/Doppelklick auf die Vorschau, Taste T). Ohne Vorschau: zum besten Platz springen
 function autoRotate() {
   if (!G || G.over) return;
+  autoYield();
   const piece = G.queue[0];
   if (!ghostHex) {
     const h = bestSpots()[0];
@@ -1367,13 +1373,14 @@ function autoRotate() {
   tutorial.event('rotate');
 }
 
-// beste Plätze für das aktuelle Teil (gecacht, bis sich das Land oder das Teil ändert)
-let spotCache = { key: '', list: [] }, spotGen = 0;
-function bestSpots() {
+// alle gültigen Plätze für das aktuelle Teil, bester zuerst (gecacht, bis sich das Land oder das Teil ändert)
+// Rangfolge: Punkte, dann viele Nachbarn (kompaktes Land), dann nah an der Mitte
+let spotCache = { key: '', list: [], all: [] }, spotGen = 0;
+function rankedSpots() {
   if (!G || G.over || !G.queue[0]) return [];
   const piece = G.queue[0];
   const ck = spotGen + '|' + G.placed + '|' + G.cells.size + '|' + G.bpCounter + '|' + JSON.stringify(piece);
-  if (spotCache.key === ck) return spotCache.list;
+  if (spotCache.key === ck) return spotCache.all;
   const cand = new Set();
   for (const c of G.cells.values()) {
     if (c.type == null && piece.kind !== 'blueprint') cand.add(key(c.q, c.r));
@@ -1386,19 +1393,24 @@ function bestSpots() {
       if (piece.cells.length > 1) for (const [mq, mr] of neighbors(nq, nr)) if (!G.cells.has(key(mq, mr))) cand.add(key(mq, mr));
     }
   }
-  const list = [];
+  const all = [];
   for (const k of cand) {
     const [q, r] = parseKey(k);
     const b = bestRotation(piece, q, r, 0);
-    if (b && b.rank > 0) list.push({ q, r, rot: b.rot, pts: b.pts, rank: b.rank });
+    if (b) all.push({ q, r, rot: b.rot, pts: b.pts, rank: b.rank, ext: b.ext || 0, d: (Math.abs(q) + Math.abs(r) + Math.abs(q + r)) / 2 });
   }
-  list.sort((a, b) => b.rank - a.rank);
-  const top = list.length ? list[0].rank : 0;
-  // nur wirklich gute Plätze, höchstens vier (bei Baupläne nur der beste)
+  all.sort((a, b) => b.rank - a.rank || b.ext - a.ext || a.d - b.d);
+  const top = all.length ? all[0].rank : 0;
+  // Hervorhebung: nur wirklich gute Plätze, höchstens vier (bei Bauplänen nur der beste)
   const bp = piece.kind === 'blueprint';
-  const out = list.filter((x) => x.rank >= Math.max(bp ? 0 : 0.5, top * 0.75)).slice(0, bp ? 1 : 4);
-  spotCache = { key: ck, list: out };
-  return out;
+  const list = all.filter((x) => x.rank > 0 && x.rank >= Math.max(bp ? 0 : 0.5, top * 0.75)).slice(0, bp ? 1 : 4);
+  spotCache = { key: ck, list, all };
+  return all;
+}
+function bestSpots() {
+  if (!G || G.over || !G.queue[0]) return [];
+  rankedSpots();
+  return spotCache.list;
 }
 
 const hintRingGeo = hexRing(0.6, 0.86);
@@ -1623,10 +1635,13 @@ function updateHUD(o = {}) {
   $('curLabel').innerHTML = pieceLabel(G.queue[0]) + (openSlotFits() ? `<span class="fitslot">${gi('blueprint')}${t('fitsSlot')}</span>` : '');
   $('btnUndo').classList.toggle('hidden', G.mode !== 'sandbox');
   $('btnUndo').disabled = !G.history.length;
+  updateAutoUI();
 }
 
 function gameOver() {
   G.over = true;
+  if (auto.on) setAuto(false, true);
+  updateAutoUI();
   const best = Number(store.get(bestKey()) || 0);
   const isNew = G.score > best;
   if (isNew) store.set(bestKey(), String(G.score));
@@ -1645,6 +1660,94 @@ function gameOver() {
     if (isNew) { const c = rig.target; fx.burst(c.x, 1, c.z); fx.confetti(c.x, c.z, 90); }
     $('goAgain').focus({ preventScroll: true });
   }, 700);
+}
+
+// ---------------- Auto-Bau ----------------
+// Das Spiel setzt selbst: Vorschau zeigt kurz den gewählten Platz in bester Drehung, dann wird gesetzt.
+// Pause jederzeit (Knopf, Taste P, Controller Back) – jede eigene Eingabe übernimmt ebenfalls wieder.
+const AUTO_SPEEDS = [1, 2, 4];
+const auto = { on: false, speed: AUTO_SPEEDS.includes(Number(store.get('hexwelt-auto-speed'))) ? Number(store.get('hexwelt-auto-speed')) : 1, t: 0, target: null, wait: 0, claim: 0 };
+let autoPlacing = false;
+function setAuto(on, quiet = false) {
+  if (on && (!G || G.over)) return;
+  if (auto.on === on) return;
+  auto.on = on;
+  auto.t = 0.15; auto.target = null; auto.wait = 0; auto.claim = 0;
+  document.body.classList.toggle('auto-on', on);
+  if (on) { ghostLocked = false; lockHex = null; }
+  updateAutoUI();
+  rebuildGhost();
+  if (!quiet) { sfx('ui'); haptic(8); toast(t(on ? 'autoOn' : 'autoOff')); }
+}
+function updateAutoUI() {
+  const b = $('btnAuto');
+  b.setAttribute('aria-pressed', String(auto.on));
+  b.querySelector('use').setAttribute('href', auto.on ? '#i-pause' : '#i-autoBuild');
+  const sp = b.querySelector('span');
+  sp.dataset.t = auto.on ? 'autoPause' : 'auto';
+  sp.textContent = t(sp.dataset.t);
+  b.dataset.tTitle = auto.on ? 'autoPauseTitle' : 'autoTitle';
+  b.title = t(b.dataset.tTitle); b.setAttribute('aria-label', b.title);
+  b.disabled = !G || G.over;
+  const s = $('btnAutoSpeed');
+  s.classList.toggle('hidden', !auto.on);
+  s.querySelector('b').textContent = auto.speed + '×';
+}
+function cycleAutoSpeed() {
+  auto.speed = AUTO_SPEEDS[(AUTO_SPEEDS.indexOf(auto.speed) + 1) % AUTO_SPEEDS.length];
+  store.set('hexwelt-auto-speed', String(auto.speed));
+  // schneller geschaltet: nicht erst die alte, lange Wartezeit absitzen
+  auto.t = Math.min(auto.t, 0.3);
+  updateAutoUI();
+  sfx('ui'); haptic(4);
+}
+// eigene Eingabe während des Auto-Baus: Spieler übernimmt
+function autoYield() { if (auto.on && !autoPlacing) setAuto(false); }
+const _autoP = new THREE.Vector3();
+// Kamera nachführen, wenn der gewählte Platz aus dem Bild läuft
+function autoFollow(q, r) {
+  const p = hexToWorld(q, r);
+  _autoP.set(p.x, LAND_H, p.z).project(camera);
+  if (_autoP.z < 1 && Math.abs(_autoP.x) < 0.72 && _autoP.y > -0.62 && _autoP.y < 0.5) return;
+  rig.tTarget.x += (p.x - rig.tTarget.x) * 0.6;
+  rig.tTarget.z += (p.z - rig.tTarget.z) * 0.6;
+}
+function autoTick(dt) {
+  if (!auto.on) return;
+  if (!G || G.over || !$('menu').classList.contains('hidden')) { setAuto(false, true); return; }
+  if (!$('reward').classList.contains('hidden')) {
+    // einzigartiges Feld: kurz zeigen, dann selbst einsammeln
+    if ((auto.claim += dt) > 0.5 + 1.8 / auto.speed) { auto.claim = 0; closeReward(); auto.t = Math.max(auto.t, 0.3); }
+    return;
+  }
+  auto.claim = 0;
+  if (anyOverlay()) return;
+  if (auto.wait > 0) { auto.wait -= dt; return; }
+  if ((auto.t -= dt * auto.speed) > 0) return;
+  if (!auto.target) {
+    // zielen: Vorschau an den besten Platz in bester Drehung
+    const s = rankedSpots()[0];
+    if (!s) { setAuto(false, true); toast(t('autoStuck'), 'err'); return; }
+    auto.target = s;
+    ghostHex = [s.q, s.r];
+    const spin = G.rot !== s.rot;
+    G.rot = s.rot;
+    rebuildGhost();
+    updateHUD({ spin });
+    sfx('hover');
+    autoFollow(s.q, s.r);
+    auto.t = 0.7;
+  } else {
+    // setzen
+    const s = auto.target;
+    auto.target = null;
+    ghostHex = [s.q, s.r];
+    G.rot = s.rot;
+    autoPlacing = true;
+    try { tryPlace(); } finally { autoPlacing = false; }
+    if (G && !G.over && ghostHex == null) rebuildGhost();
+    auto.t = 0.6;
+  }
 }
 
 // ---------------- Overlays ----------------
@@ -1747,7 +1850,7 @@ function continueSaved(gmode) {
   menu.close();
   sfx('start');
 }
-function cancelGhost() { ghostHex = null; ghostLocked = false; lockHex = null; rebuildGhost(); }
+function cancelGhost() { autoYield(); ghostHex = null; ghostLocked = false; lockHex = null; rebuildGhost(); }
 
 // ---------------- Menü ----------------
 const menu = createMenu({
@@ -1765,6 +1868,8 @@ $('btnMenu').onclick = () => { sfx('ui'); menu.open(); };
 $('btnRotate').onclick = () => rotatePiece(1);
 $('btnUndo').onclick = undo;
 $('btnPlace').onclick = tryPlace;
+$('btnAuto').onclick = () => setAuto(!auto.on);
+$('btnAutoSpeed').onclick = cycleAutoSpeed;
 $('btnCancel').onclick = () => { cancelGhost(); sfx('ui'); };
 $('goAgain').onclick = () => startNew('score');
 $('goMenu').onclick = () => { closeOverlay('gameover'); menu.open(); };
@@ -1926,7 +2031,7 @@ dom.addEventListener('pointermove', (e) => {
     // Maus ohne gedrückte Taste: Vorschau folgt
     if (e.pointerType === 'mouse' && !G.over && !anyOverlay()) {
       if (lastPointerType !== 'mouse') { lastPointerType = 'mouse'; tutorial.rerender(); }
-      if (ghostLocked) return;
+      if (ghostLocked || auto.on) return;
       const h = hexAt(e.clientX, e.clientY);
       if (h && (!ghostHex || h[0] !== ghostHex[0] || h[1] !== ghostHex[1])) { ghostHex = h; rebuildGhost(); sfx('hover'); }
     }
@@ -1992,7 +2097,7 @@ function endPointer(e) {
 dom.addEventListener('pointerup', endPointer);
 dom.addEventListener('pointercancel', endPointer);
 dom.addEventListener('pointerleave', (e) => {
-  if (e.pointerType === 'mouse' && ghostHex && !ghostLocked && pointers.size === 0) { ghostHex = null; rebuildGhost(); }
+  if (e.pointerType === 'mouse' && ghostHex && !ghostLocked && !auto.on && pointers.size === 0) { ghostHex = null; rebuildGhost(); }
 });
 dom.addEventListener('contextmenu', (e) => e.preventDefault());
 dom.addEventListener('wheel', (e) => {
@@ -2013,6 +2118,7 @@ function showGhostAt(h, hint = hintAt(h[0], h[1])) {
 }
 function handleTap(e) {
   if (G.over) return;
+  autoYield();
   const h = hexAt(e.clientX, e.clientY);
   if (!h) return;
   // Zeitpunkt der Eingabe selbst (nicht der Verarbeitung) – Doppeltippen bleibt auch bei Rucklern erkennbar
@@ -2048,6 +2154,7 @@ document.addEventListener('touchend', (e) => { const n = Date.now(); if (n - las
 // Vorschau in Bildschirmrichtung bewegen (Tastatur, Controller)
 function moveGhost(sx, sy) {
   if (!G || G.over) return;
+  autoYield();
   if (!ghostHex) {
     const c = rig.tTarget;
     ghostHex = worldToHex(c.x, c.z);
@@ -2096,7 +2203,8 @@ window.addEventListener('keydown', (e) => {
   if (!G) return;
   const k = (a) => keyMatches(a, e);
   if ((e.ctrlKey || e.metaKey) && k('undo')) { e.preventDefault(); undo(); return; }
-  if (k('autoRotate')) autoRotate();
+  if (k('auto')) setAuto(!auto.on);
+  else if (k('autoRotate')) autoRotate();
   else if (k('rotate')) rotatePiece(e.shiftKey ? -1 : 1);
   else if (k('rotateBack')) rotatePiece(-1);
   else if (k('camLeft')) rig.tAz += Math.PI / 6;
@@ -2183,6 +2291,7 @@ function pollPad(dt) {
     if (edge(5) || edge(2)) rotatePiece(1);
     if (edge(3)) undo();
     if (edge(10) || edge(11)) autoRotate();
+    if (edge(8)) setAuto(!auto.on);
     if (edge(9)) menu.open();
   }
   pad.prev = gp.buttons.map((b) => b.pressed);
@@ -2238,6 +2347,7 @@ renderer.setAnimationLoop(() => {
   if (hitstop > 0) { hitstop -= dt; gdt = 0; }
   updateAnims(gdt);
   updateMorphs(dt);
+  autoTick(dt);
   fx.update(gdt);
   if (ambient) ambient.update(dt, rig.target, Math.max(1, rig.dist / 22));
   detailUniforms.uTime.value += dt * (settings.reduceMotion ? 0.3 : 1);
@@ -2319,4 +2429,6 @@ window.hexwelt = {
   thumbs: () => thumbs,
   terrain: () => terrain,
   morphs: () => morphs.length,
+  auto: { set: (on) => setAuto(on), get on() { return auto.on; }, get speed() { return auto.speed; }, cycle: cycleAutoSpeed },
+  rankedSpots: () => rankedSpots(),
 };
