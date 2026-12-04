@@ -53,6 +53,7 @@ export function createMenu(ctx) {
       </button>`;
     };
     body.innerHTML = `<section>
+      <button class="btn secondary small games-link" data-act="games" type="button" title="${t('allGames')}">${ic('back')}<span>${t('allGames')}</span></button>
       <div class="hero"><img src="icons/icon.svg" alt=""><h1 class="title" id="menuTitle">Hexwelt</h1><p>${t('tagline')}</p></div>
       <h3 class="lands-h">${t('chooseLand')}</h3>
       <div class="lands" role="radiogroup" aria-label="${t('chooseLand')}">${ctx.THEMES.map(landCard).join('')}</div>
@@ -61,7 +62,6 @@ export function createMenu(ctx) {
         ${modeCard('score', 'trophy', t('highscore'), t('highscoreDesc') + `<br>${gi('crown', 'tiny')} ${t('recordIs', { n: best })}`)}
       </div>
       <div class="actions">${primary}${secondary}</div>
-      <button class="btn secondary small wide games-link" data-act="games" type="button">${ic('gamepad')}<span>${t('allGames')}</span></button>
     </section>`;
   }
 
