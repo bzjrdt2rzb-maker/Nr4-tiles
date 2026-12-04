@@ -226,7 +226,7 @@ export function createTerrain(env) {
       const w = waterAmount(x, z) + 0.12 * (vnoise(x * 2.4 + 9.1, z * 2.4 - 4.2) - 0.5);
       s = smooth(0.3, 0.62, w);
     }
-    let e = 0, pw = 0;
+    let e = 0, pw = 0, pc = null, pk = 0, pd = null;
     const [q, r] = worldToHex(x, z);
     const c = env.cellAt(q, r);
     if (c && c.type != null) {
@@ -234,12 +234,32 @@ export function createTerrain(env) {
       if (env.sideType(c, wedgeIndex(x - o.x, z - o.z)) === rockType) e = elevation(rockDistance(x, z, shapesAround(home[0], home[1])), x, z);
       // Bauplatz: eben (oder auf vorgegebener Höhe), trocken
       const P = env.shapeAt ? env.shapeAt(c, x, z) : null;
-      if (P && P.w > 0) { pw = P.w; e += ((P.e || 0) - e) * pw; s *= 1 - pw; }
+      // aufgemalter Boden (Piste, Weg, nasser Fels): Farbe und Oberfläche
+      if (P && P.pk > 0) { pc = col(P.paint); pk = P.pk; pd = P.pdet || null; }
+      if (P && P.w > 0) {
+        pw = P.w;
+        // Zielhöhe fest (e) oder relativ zum Berg an der Platzmitte (rel): im Gebirge eine Terrasse statt eines Schachts
+        let te = P.e || 0;
+        if (P.rel != null) te = Math.max(te, P.rel * naturalE(P.cx, P.cz));
+        e += (te - e) * pw; s *= 1 - pw;
+      }
     }
     let h = land + (waterLevel - land) * s + e;
     // Seegrund unter der Wasserfläche (die Fläche selbst liegt auf waterLevel)
     if (realWater && s > 0.45) h = Math.max(0.03, h - BED * smooth(0.45, 1, s));
-    return { h, s, e, w: pw };
+    return { h, s, e, w: pw, pc, pk, pd };
+  }
+  // natürliche Gebirgshöhe an einem Punkt (ohne Bauplätze), zwischengespeichert
+  const natCache = new Map();
+  function naturalE(x, z) {
+    const k = Math.round(x * 1000) + ',' + Math.round(z * 1000);
+    let v = natCache.get(k);
+    if (v === undefined) {
+      const [q, r] = worldToHex(x, z);
+      v = kindAt(x, z) === rockType ? elevation(rockDistance(x, z, shapesAround(q, r)), x, z) : 0;
+      natCache.set(k, v);
+    }
+    return v;
   }
   // Höhe an einem beliebigen Weltpunkt (für Speziallandschaften über mehrere Felder)
   function groundAt(x, z) { return sample(x, z, worldToHex(x, z)); }
@@ -274,7 +294,7 @@ export function createTerrain(env) {
         const p = sample(wx, wz, home);
         // Fase am offenen Rand: Ecken teilen sich zwei Nachbarn
         const low = open[i] || (b === 0 && open[(i + 1) % 6]) || (b === N && open[(i + 5) % 6]);
-        const v = { x: wx - o.x, z: wz - o.z, h: Math.max(0.02, p.h - (low ? BEVEL : 0)), s: p.s, e: p.e, w: p.w, rim: true, low, wx, wz, id: verts.length };
+        const v = { x: wx - o.x, z: wz - o.z, h: Math.max(0.02, p.h - (low ? BEVEL : 0)), s: p.s, e: p.e, w: p.w, pc: p.pc, pk: p.pk, pd: p.pd, rim: true, low, wx, wz, id: verts.length };
         verts.push(v);
         cache.set(ck, v);
         return v;
@@ -287,7 +307,7 @@ export function createTerrain(env) {
       ck = Math.round(x * 1e5) + ',' + Math.round(z * 1e5);
       if (cache.has(ck)) return cache.get(ck);
       const p = sample(o.x + x, o.z + z, home);
-      const v = { x, z, h: p.h, s: p.s, e: p.e, w: p.w, id: verts.length };
+      const v = { x, z, h: p.h, s: p.s, e: p.e, w: p.w, pc: p.pc, pk: p.pk, pd: p.pd, id: verts.length };
       verts.push(v);
       cache.set(ck, v);
       return v;
@@ -362,6 +382,10 @@ export function createTerrain(env) {
           const B = baseOf(p);
           vc.copy(B.c).multiplyScalar(F.mul); rr = B.rough;
           for (let j = 0; j < 4; j++) dd[j] = B.det[j];
+        }
+        if (p.pk > 0) {
+          vc.lerp(p.pc, p.pk);
+          if (p.pd) for (let j = 0; j < 4; j++) dd[j] += (p.pd[j] - dd[j]) * p.pk;
         }
         const sh = smooth(0.06, 0.3, p.s);
         if (p.s > 0.06) vc.lerp(shoreC, sh);
@@ -518,8 +542,10 @@ export function createTerrain(env) {
           const sn = smooth(snowLine - 0.16, snowLine + 0.1, e) * smooth(0.34, 0.58, up);
           const jit = 0.95 + vnoise(wx * 9.1, wz * 9.1) * 0.1;
           mc.copy(rockC).lerp(darkC, steep).lerp(lowC, green).lerp(snowC, sn).multiplyScalar(jit);
+          const D4 = [green * 0.7, (1 - green * 0.7) * (1 - sn), 0, sn];
+          if (v.pk > 0) { mc.lerp(v.pc, v.pk); if (v.pd) for (let j = 0; j < 4; j++) D4[j] += (v.pd[j] - D4[j]) * v.pk; }
           Cc[m] = mc.r; Cc[m + 1] = mc.g; Cc[m + 2] = mc.b;
-          Dd[m / 3 * 4] = green * 0.7; Dd[m / 3 * 4 + 1] = (1 - green * 0.7) * (1 - sn); Dd[m / 3 * 4 + 2] = 0; Dd[m / 3 * 4 + 3] = sn;
+          Dd[m / 3 * 4] = D4[0]; Dd[m / 3 * 4 + 1] = D4[1]; Dd[m / 3 * 4 + 2] = D4[2]; Dd[m / 3 * 4 + 3] = D4[3];
           Ss[m] = 0.82 + 0.08 * sn;
         }
       }
@@ -534,7 +560,7 @@ export function createTerrain(env) {
     // Wasser bis zwei Felder weit? (fürs Spiegelbild)
     nearWater: waterNear,
     // nach jeder Änderung am Spielfeld aufrufen
-    invalidate() { shapeCache.clear(); nearCache.clear(); },
+    invalidate() { shapeCache.clear(); nearCache.clear(); natCache.clear(); },
     // Grafikstufe: n = Unterteilung, water = echter Seegrund mit Wasserfläche
     setDetail({ n = 8, water = false } = {}) {
       const changed = n !== N || water !== realWater;

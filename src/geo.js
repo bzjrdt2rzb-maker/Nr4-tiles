@@ -57,6 +57,25 @@ function pineLayerGeometry(seg) {
   return g;
 }
 
+// Felsschichten: Punkte nach Höhe leicht treppig verschieben (Sedimentbänke)
+function strata(g) {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), band = Math.round(y * 9) / 9;
+    const k = 1 + 0.06 * Math.sin(band * 37.1);
+    p.setXYZ(i, p.getX(i) * k, y + (band - y) * 0.35, p.getZ(i) * k);
+  }
+  return g;
+}
+// Bogen: Wandstück mit halbrunder Öffnung (Öffnung = 60 % der Breite)
+function archGeometry(seg) {
+  const sh = new THREE.Shape();
+  sh.moveTo(-0.5, 0); sh.lineTo(-0.3, 0); sh.lineTo(-0.3, 0.55);
+  for (let i = 0; i <= seg; i++) { const a = Math.PI - (i / seg) * Math.PI; sh.lineTo(Math.cos(a) * 0.3, 0.55 + Math.sin(a) * 0.3); }
+  sh.lineTo(0.3, 0); sh.lineTo(0.5, 0); sh.lineTo(0.5, 1); sh.lineTo(-0.5, 1); sh.lineTo(-0.5, 0);
+  return new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: seg }).translate(0, 0, -0.5);
+}
+
 // Quader mit angefasten Kanten (Fase c im Einheitsmaß)
 export function chamferBoxGeometry(c = 0.09) {
   const pts = [];
@@ -98,6 +117,19 @@ function initPrims() {
   P.rock = hi ? prep(lumpy(1, 0.22, 4.1, 1.7)) : prep(new THREE.DodecahedronGeometry(0.5, 0));
   P.leaves = hi ? prep(lumpy(2, 0.2, 7.3, 0.4), true) : P.sphere;
   P.pineLayer = hi ? prep(pineLayerGeometry(9), true) : P.cone6;
+  // Formen für Speziallandschaften (Hoch/Ultra mit deutlich mehr Polygonen)
+  // Kuppel: Halbkugel, Boden bei y = 0, Durchmesser 1, Höhe 0.5
+  P.dome = prep(new THREE.SphereGeometry(0.5, hi ? 28 : 10, hi ? 12 : 5, 0, Math.PI * 2, 0, Math.PI / 2), true);
+  // Ring (liegend): Außendurchmesser 1, Rohr 0.1 – Brunnenränder, Räder, Becken
+  P.torus = prep(new THREE.TorusGeometry(0.45, 0.05, hi ? 10 : 4, hi ? 36 : 12).rotateX(Math.PI / 2).translate(0, 0.05, 0), true);
+  // Bogen: halber Ring als Wand (Breite x 1, Höhe y 1, Tiefe z 1) mit Öffnung unten – Tore, Brücken, Aquädukte
+  P.arch = prep(archGeometry(hi ? 16 : 6));
+  // Felsblock mit vielen Facetten und Schichtung (Hoch/Ultra), sonst wie rock
+  P.boulder = hi ? prep(strata(lumpy(3, 0.26, 3.3, 5.1))) : P.rock;
+  // weiche Wolke (Dampf, Rauch, Gischt)
+  P.puff = hi ? prep(lumpy(2, 0.3, 5.2, 2.3), true) : P.sphere;
+  // Rohr / Säule mit vielen Segmenten
+  P.cyl16 = prep(new THREE.CylinderGeometry(0.5, 0.5, 1, hi ? 32 : 10, 1).translate(0, 0.5, 0), true);
   const roof = new THREE.CylinderGeometry(1, 1, 1, 3);
   roof.rotateX(-Math.PI / 2);
   roof.translate(0, 0.5, 0);

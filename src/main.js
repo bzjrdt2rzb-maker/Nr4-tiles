@@ -230,11 +230,17 @@ function terrainEnv(cellAt, supFrameOf) {
         const o = hexToWorld(c.q, c.r);
         const R = u?.pad ?? 0.6, F = u?.padFall ?? 0.24;
         const d = Math.hypot(x - o.x, z - o.z);
-        return d >= R + F ? null : { w: 1 - smooth01(R, R + F, d), e: 0 };
+        if (d >= R + F && !(u?.paint && d < u.paint.r + 0.15)) return null;
+        const P = { w: 1 - smooth01(R, R + F, d), e: 0, rel: u?.rel ?? 0.8, cx: o.x, cz: o.z };
+        if (u?.paint) { P.paint = gradeColor(u.paint.color); P.pk = 1 - smooth01(u.paint.r, u.paint.r + 0.15, d); P.pdet = u.paint.det; }
+        return P;
       }
       if (c.sup) {
         const fr = supFrameOf(c);
-        return fr && fr.pads.length ? padAt(fr.pads, x - fr.cx, z - fr.cz) : null;
+        if (!fr || !fr.pads.length) return null;
+        const P = padAt(fr.pads, x - fr.cx, z - fr.cz);
+        if (P && P.rel != null) { P.cx += fr.cx; P.cz += fr.cz; }
+        return P;
       }
       return null;
     },
@@ -247,9 +253,10 @@ function terrainEnv(cellAt, supFrameOf) {
 }
 const smooth01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // Bauplätze einer Speziallandschaft (lokal zum Mittelpunkt): Kreise { x, z, r, e } oder Streifen { ax, az, bx, bz, r, e, e2 }
-// (e2: Höhe am Ende b – Rampen). fall = weicher Rand. Liefert den stärksten Platz an (x, z).
+// (e2: Höhe am Ende b – Rampen; rel: Höhe als Anteil des Bergs an der Platzmitte, e ist dann die Mindesthöhe;
+// paint: Bodenfarbe (Piste, Weg), det: Oberfläche [Gras, Fels, Sand, Schnee], flat: false = nur malen, nicht einebnen). fall = weicher Rand. Liefert den stärksten Platz an (x, z).
 function padAt(pads, x, z) {
-  let best = null;
+  let best = null, paint = null;
   for (const p of pads) {
     const f = p.fall ?? 0.2;
     let d, e = p.e || 0;
@@ -261,8 +268,11 @@ function padAt(pads, x, z) {
     } else d = Math.hypot(x - p.x, z - p.z);
     if (d >= p.r + f) continue;
     const w = 1 - smooth01(p.r, p.r + f, d);
-    if (!best || w > best.w) best = { w, e };
+    if (p.paint && (!paint || w > paint.pk)) paint = { paint: gradeColor(p.paint), pk: w, pdet: p.det };
+    if (p.flat === false) continue;
+    if (!best || w > best.w) best = { w, e, rel: p.rel, cx: p.x ?? p.ax, cz: p.z ?? p.az };
   }
+  if (paint) { best = best || { w: 0, e: 0 }; Object.assign(best, paint); }
   return best;
 }
 // Rahmen einer Speziallandschaft: Mittelpunkt, Felder (lokal) und Bauplätze – je Bauplan zwischengespeichert
@@ -600,7 +610,8 @@ function buildCellDeco(b, cell, ter = terrain) {
     const u = uniqueById(cell.uid);
     const ground = (x, z) => ter.heightAt(cell.q, cell.r, x, z);
     const sides = [0, 1, 2, 3, 4, 5].map((i) => ter.sideType(cell, i));
-    u.build(b, rng, LAND_H, { ground, sides, pad: u.pad ?? 0.6 });
+    // Bodenhöhe des Bauplatzes in der Mitte (im Gebirge eine Terrasse, sonst Landhöhe)
+    u.build(b, rng, ground(0, 0).h, { ground, sides, pad: u.pad ?? 0.6 });
     return;
   }
   if (cell.sup) return;
@@ -2707,6 +2718,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 window.hexwelt = {
   get state() { return G; },
   camera, rig, setRig, gfx,
+  groundAt: (x, z) => terrain.groundAt(x, z).h,
   validate: (q, r, rot) => validate(G.queue[0], q, r, rot),
   reward() { const u = grantUnique(); updateHUD(); showRewardCard(u); },
   placeAt(q, r, rot = 0) { G.rot = rot; ghostHex = [q, r]; tryPlace(); },

@@ -2,8 +2,9 @@
 // Sommer im Flachland, Schnee auf den Gipfeln und auf Schneefeldern. Kultur statt Klischees:
 // Falunrote Häuser mit weißen Ecken, Grasdächer, Stabkirche, Sauna, Langschiffe, Mittsommer, Windräder.
 import * as THREE from 'three';
-import { pick, inHex, loc, segment, pine, mountain } from '../geo.js';
+import { pick, inHex, loc, segment, pine } from '../geo.js';
 import { edgeAngle } from '../hex.js';
+import { rod, gh, footing, drape, cable, cableAt, pylon, steam, boulders, windowAt, chalet, adaptiveRim } from './kit.js';
 
 const WHITE = '#f5faff';
 const TRIM = '#f4f1ea';
@@ -529,39 +530,64 @@ function buildCastle(b, pts, rng) {
   }
 }
 
-function buildSkiStation(b, pts, rng) {
-  // pts: Linie aus drei Berg-Feldern – zwei große Gipfel, unten die Talstation
-  const [lo, mid, hi] = pts;
-  mountain(b, hi.x, hi.top, hi.z, 1.7, 2.0, rng() * 6, '#8e9bb0', '#f6faff');
-  mountain(b, mid.x, mid.top, mid.z, 1.45, 1.4, rng() * 6, '#8e9bb0', '#f6faff');
-  // Lift von der Talstation zum Gipfel
-  const sx = lo.x, sz = lo.z, sy = lo.top + 0.45;
-  const ex = hi.x - (hi.x - lo.x) * 0.12, ez = hi.z - (hi.z - lo.z) * 0.12, ey = hi.top + 1.75;
-  const n = 5;
-  for (let i = 1; i < n; i++) {
-    const t = i / n;
-    const x = sx + (ex - sx) * t, z = sz + (ez - sz) * t, y = sy + (ey - sy) * t;
-    b.add('cyl6', '#5a5f6a', x + 0.08, lo.top, z - 0.08, 0.04, y - lo.top, 0.04);
+// Skigebiet: echte Berghänge, Talstation mit Sesselbahn über Gitterstützen zur Bergstation, zwei Pisten, Wald unten
+function buildSkiStation(b, pts, rng, ctx) {
+  const [lo, , hi] = pts;
+  const ang = Math.atan2(hi.z - lo.z, hi.x - lo.x), ry = -ang;
+  const ux = Math.cos(ang), uz = Math.sin(ang), nx = -uz, nz = ux;
+  const P = (t, o) => ({ x: lo.x + (hi.x - lo.x) * t + nx * o, z: lo.z + (hi.z - lo.z) * t + nz * o });
+  // Pisten (ins Gelände gemalt, siehe PADS): geschwungen vom Gipfel ins Tal, links und rechts der Bahn
+  const pistes = skiPistes(pts);
+  // Skifahrer auf den Pisten
+  for (const path of pistes) for (let k = 0; k < 3; k++) {
+    const [x, z] = path[2 + Math.floor(rng() * 7)];
+    person(b, x + (rng() - 0.5) * 0.06, gh(ctx, x, z), z + (rng() - 0.5) * 0.06, rng, 0.55, pick(rng, CLOTHES));
   }
-  const h = Math.hypot(ex - sx, ez - sz);
-  const ry = -Math.atan2(ez - sz, ex - sx), rz = Math.atan2(ey - sy, h), L = Math.hypot(h, ey - sy);
-  b.add('box', '#2b2f3a', (sx + ex) / 2 + 0.08, (sy + ey) / 2, (sz + ez) / 2 - 0.08, L, 0.015, 0.015, ry, 0, rz);
-  for (let i = 1; i < 8; i++) {
-    const t = i / 8;
-    b.add('box', pick(rng, ['#d94a4a', '#3f6bd9', '#f2c14e']), sx + (ex - sx) * t + 0.08, sy + (ey - sy) * t - 0.12, sz + (ez - sz) * t - 0.08, 0.1, 0.08, 0.1, ry);
+  // Talstation und Hütte
+  const vs = P(0.02, -0.02);
+  chalet(b, ctx, vs.x, vs.z, 0.4, 0.28, 0.22, ry, { wall: '#7a3328', roof: '#3c4148', snow: true, balcony: true });
+  const hut = P(-0.02, 0.36);
+  chalet(b, ctx, hut.x, hut.z, 0.3, 0.24, 0.18, ry + 0.3, { wall: '#6b4a33', roof: '#3c4148', snow: true });
+  // Antriebsrad unten und oben, Sesselbahn
+  const st = P(0.17, 0), en = P(0.9, 0);
+  const sy = footing(b, ctx, st.x, st.z, 0.16, 0.42, ry) + 0.3, ey = footing(b, ctx, en.x, en.z, 0.16, 0.42, ry) + 0.3;
+  for (const [p, y] of [[st, sy], [en, ey]]) {
+    b.add('box', '#5c6168', p.x, y - 0.3, p.z, 0.08, 0.3, 0.08, ry);
+    b.add('box', '#5c6168', p.x, y - 0.02, p.z, 0.1, 0.04, 0.44, ry);
+    b.add('torus', '#3a3d42', p.x, y - 0.01, p.z, 0.4, 0.5, 0.4, ry);
+    b.add('cyl16', '#5c6168', p.x, y - 0.03, p.z, 0.06, 0.04, 0.06);
   }
-  // Tal- und Bergstation
-  b.add('box', '#8b5a3c', lo.x, lo.top, lo.z, 0.5, 0.4, 0.4, ry);
-  b.add('roof', '#f5faff', lo.x, lo.top + 0.4, lo.z, 0.56, 0.25, 0.46, ry + Math.PI / 2);
-  b.add('box', '#8b5a3c', ex, ey - 0.05, ez, 0.25, 0.18, 0.2, ry);
-  // Skihütte und Skifahrer
-  nordHouse(b, lo.x - 0.35, lo.top, lo.z + 0.35, 0.32, 0.28, 0.26, 0.4, '#9b2f24', '#6f8f45', rng);
-  for (let i = 0; i < 5; i++) {
-    const [x, z] = inHex(rng, 0.5);
-    const p = lo;
-    b.add('cyl6', pick(rng, ['#d94a4a', '#3f6bd9', '#f2c14e', '#7d5aa6']), p.x + x + 0.15, p.top, p.z + z, 0.06, 0.13, 0.06);
-    b.add('sphere', '#f1c9a5', p.x + x + 0.15, p.top + 0.18, p.z + z, 0.06);
+  const posts = [0.34, 0.52, 0.7].map((t) => {
+    const p = P(t, 0), gy = gh(ctx, p.x, p.z), line = sy + (ey - sy) * ((t - 0.17) / 0.73);
+    return { ...p, y: pylon(b, ctx, p.x, p.z, Math.max(0.28, line - gy + 0.08), ry) };
+  });
+  for (const s of [-1, 1]) {
+    const chain = [{ x: st.x + nx * s * 0.19, y: sy, z: st.z + nz * s * 0.19 }, ...posts.map((p) => ({ x: p.x + nx * s * 0.19, y: p.y, z: p.z + nz * s * 0.19 })), { x: en.x + nx * s * 0.19, y: ey, z: en.z + nz * s * 0.19 }];
+    for (let i = 1; i < chain.length; i++) {
+      cable(b, chain[i - 1], chain[i], 0.03, 6);
+      for (const t of [0.35, 0.75]) {
+        const c = cableAt(chain[i - 1], chain[i], t, 0.03);
+        rod(b, '#3a3d42', c.x, c.y - 0.11, c.z, c.x, c.y, c.z, 0.01);
+        b.add('box', pick(rng, ['#b3392f', '#2f5a9a', '#d2a23a']), c.x, c.y - 0.15, c.z, 0.09, 0.025, 0.07, ry);
+        b.add('box', '#3a3d42', c.x - ux * 0.035, c.y - 0.15, c.z - uz * 0.035, 0.015, 0.07, 0.07, ry);
+        if (rng() < 0.6) person(b, c.x, c.y - 0.14, c.z, rng, 0.45);
+      }
+    }
   }
+  // Nadelwald an den unteren Hängen, nicht auf Pisten und Trasse
+  const onPiste = (x, z) => pistes.some((path) => path.some(([px, pz]) => Math.hypot(x - px, z - pz) < 0.16));
+  for (let i = 0, k = 0; i < 26 && k < 80; k++) {
+    const p = pts[Math.floor(rng() * 3)], [dx, dz] = inHex(rng, 0.8), x = p.x + dx, z = p.z + dz;
+    const lat = Math.abs((x - lo.x) * nx + (z - lo.z) * nz);
+    if (lat < 0.14 || onPiste(x, z) || Math.hypot(x - vs.x, z - vs.z) < 0.35 || Math.hypot(x - hut.x, z - hut.z) < 0.25) continue;
+    const g = ctx.ground(x, z);
+    if (g.e > 0.95 || g.s > 0.2) continue;
+    pine(b, x, g.h, z, 0.42 + rng() * 0.3, rng, GREENS, g.e > 0.6 ? WHITE : null);
+    i++;
+  }
+  // geparkte Autos und Leute an der Talstation
+  for (let i = 0; i < 3; i++) { const p = P(-0.12, -0.3 + i * 0.13); const y = gh(ctx, p.x, p.z); b.add('box', pick(rng, ['#3b4a5c', '#8c2f2a', '#d8d6cf', '#2f3136']), p.x, y, p.z, 0.15, 0.06, 0.08, ry); b.add('box', '#2a2c30', p.x, y + 0.06, p.z, 0.09, 0.04, 0.075, ry); }
+  for (let i = 0; i < 4; i++) { const p = P(0.1 + rng() * 0.08, -0.2 + rng() * 0.3); person(b, p.x, gh(ctx, p.x, p.z), p.z, rng, 0.55); }
 }
 
 function moose(b, x, y, z, ry, s) {
@@ -655,43 +681,68 @@ function buildStation(b, pts, rng) {
   for (const pp of pts) nordHouse(b, pp.x - nx * 0.6, pp.top, pp.z - nz * 0.6, 0.26, 0.24, 0.24, ry, pick(rng, HOUSE_COLORS), pick(rng, ROOFS), rng);
 }
 
-function buildSkiJump(b, pts, rng) {
+// Skisprungschanze: Anlaufturm am Berghang, Anlaufspur auf Stützen, Aufsprunghang im Gelände, Auslauf mit Tribüne
+function buildSkiJump(b, pts, rng, ctx) {
   const rock = pts[0], far = pts[pts.length - 1];
-  mountain(b, rock.x, rock.top, rock.z, 1.6, 1.8, rng() * 6);
-  for (const p of pts.slice(1, -1)) mountain(b, p.x * 1.0, p.top, p.z, 1.0, 0.9, rng() * 6);
-  const dx = far.x - rock.x, dz = far.z - rock.z, L = Math.hypot(dx, dz);
-  const ux = dx / L, uz = dz / L;
-  const sx = rock.x + ux * 0.15, sz = rock.z + uz * 0.15, sy = rock.top + 1.6;
-  const ex = far.x - ux * 0.1, ez = far.z - uz * 0.1, ey = far.top + 0.3;
-  const h = Math.hypot(ex - sx, ez - sz);
-  const ry = -Math.atan2(ez - sz, ex - sx), rz = Math.atan2(ey - sy, h), len = Math.hypot(h, ey - sy);
-  b.add('box', '#e8eef8', (sx + ex) / 2, (sy + ey) / 2 - 0.03, (sz + ez) / 2, len, 0.06, 0.36, ry, 0, rz);
-  b.add('box', '#d94a4a', (sx + ex) / 2, (sy + ey) / 2 + 0.03, (sz + ez) / 2, len, 0.04, 0.03, ry, 0, rz);
-  for (let i = 1; i < 6; i++) {
-    const t = i / 6;
-    const x = sx + (ex - sx) * t, z = sz + (ez - sz) * t, y = sy + (ey - sy) * t;
-    b.add('cyl6', '#8a6244', x, far.top, z, 0.06, Math.max(0.05, y - far.top - 0.02), 0.06);
+  const ang = Math.atan2(far.z - rock.z, far.x - rock.x), ry = -ang, ux = Math.cos(ang), uz = Math.sin(ang), nx = -uz, nz = ux;
+  const A = (t) => ({ x: rock.x + (far.x - rock.x) * t, z: rock.z + (far.z - rock.z) * t });
+  // Anlauf: vom Turm oben (t 0.08) bis zum Schanzentisch (t 0.42), leicht durchgebogen
+  const t0 = 0.08, tk = 0.42, top = gh(ctx, A(t0).x, A(t0).z) + 0.55, kt = gh(ctx, A(tk).x, A(tk).z) + 0.12;
+  const ramp = [];
+  for (let i = 0; i <= 8; i++) { const f = i / 8, p = A(t0 + (tk - t0) * f); ramp.push({ ...p, y: top + (kt - top) * f - Math.sin(f * Math.PI) * 0.08 * (1 - f) }); }
+  for (let i = 1; i < ramp.length; i++) {
+    const a = ramp[i - 1], c = ramp[i], L = Math.hypot(c.x - a.x, c.z - a.z), dy = c.y - a.y;
+    const pitch = Math.atan2(dy, L);
+    b.add('box', '#d9dde2', (a.x + c.x) / 2, (a.y + c.y) / 2 - 0.03, (a.z + c.z) / 2, Math.hypot(L, dy) + 0.01, 0.04, 0.2, ry, 0, pitch);
+    b.add('box', '#f3f6f9', (a.x + c.x) / 2, (a.y + c.y) / 2 + 0.005, (a.z + c.z) / 2, Math.hypot(L, dy) + 0.01, 0.01, 0.12, ry, 0, pitch);
+    for (const s of [-1, 1]) b.add('box', '#b3392f', (a.x + c.x) / 2 + nx * s * 0.1, (a.y + c.y) / 2 + 0.02, (a.z + c.z) / 2 + nz * s * 0.1, Math.hypot(L, dy) + 0.01, 0.05, 0.012, ry, 0, pitch);
+    if (i % 2 === 0) for (const s of [-1, 1]) { const g = gh(ctx, c.x + nx * s * 0.07, c.z + nz * s * 0.07); if (c.y - g > 0.06) b.add('box', '#9a9fa6', c.x + nx * s * 0.07, g, c.z + nz * s * 0.07, 0.03, c.y - g - 0.04, 0.03, ry); }
   }
-  const tw = { x: far.x - uz * 0.55, z: far.z + ux * 0.55 };
-  b.add('box', '#8b5a3c', tw.x, far.top, tw.z, 0.3, 0.6, 0.3);
-  b.add('box', '#eef0f6', tw.x, far.top + 0.6, tw.z, 0.38, 0.2, 0.38);
-  for (const [i, c] of [[0, '#d94a4a'], [1, '#3f6bd9'], [2, '#f2c14e']]) {
-    const fx = far.x + uz * 0.5 + ux * (0.1 + i * 0.2), fz = far.z - ux * 0.5 + uz * (0.1 + i * 0.2);
-    b.add('cyl6', '#555', fx, far.top, fz, 0.025, 0.5, 0.025);
-    b.add('box', c, fx + 0.07, far.top + 0.4, fz, 0.14, 0.09, 0.015);
+  // Turm mit Startkabine
+  { const p = A(t0 - 0.02), g = footing(b, ctx, p.x, p.z, 0.22, 0.26, ry); b.add('box', '#c9ccd1', p.x, g, p.z, 0.2, top - g + 0.02, 0.24, ry); b.add('box', '#b9d3e6', p.x, top + 0.02, p.z, 0.22, 0.12, 0.26, ry); b.add('box', '#3c4148', p.x, top + 0.14, p.z, 0.26, 0.03, 0.3, ry); }
+  // Aufsprunghang und Auslauf: weißes Band im Gelände, Weitenmarken
+  const land = [];
+  for (let i = 0; i <= 8; i++) { const p = A(tk + 0.03 + i * 0.07); land.push([p.x, p.z]); }
+  for (let i = 2; i < 7; i++) for (const s of [-1, 1]) { const [x, z] = land[i]; b.add('box', i === 5 ? '#b3392f' : '#2f5a9a', x + nx * s * 0.18, gh(ctx, x + nx * s * 0.18, z + nz * s * 0.18), z + nz * s * 0.18, 0.03, 0.03, 0.02, ry); }
+  // Kampfrichterturm, Tribüne, Zuschauer, Fahnen
+  { const p = A(0.68), q = { x: p.x + nx * 0.36, z: p.z + nz * 0.36 }; const g = footing(b, ctx, q.x, q.z, 0.16, 0.2, ry); b.add('box', '#d6d2c8', q.x, g, q.z, 0.14, 0.34, 0.18, ry); b.add('box', '#b9d3e6', q.x, g + 0.34, q.z, 0.16, 0.08, 0.2, ry); b.add('box', '#3c4148', q.x, g + 0.42, q.z, 0.2, 0.025, 0.24, ry); }
+  { const p = A(0.95), g = footing(b, ctx, p.x - nx * 0.38, p.z - nz * 0.38, 0.4, 0.18, ry + Math.PI / 2);
+    for (let k = 0; k < 3; k++) b.add('box', '#8f949b', p.x - nx * (0.38 + k * 0.05), g + k * 0.05, p.z - nz * (0.38 + k * 0.05), 0.4, 0.05, 0.05, ry + Math.PI / 2);
+    for (let i = 0; i < 9; i++) { const k = i % 3, o = (Math.floor(i / 3) - 1) * 0.12; const x = p.x - nx * (0.38 + k * 0.05) + ux * o, z = p.z - nz * (0.38 + k * 0.05) + uz * o; person(b, x, g + k * 0.05 + 0.05, z, rng, 0.5); } }
+  for (const [i, c] of [[0, '#b3392f'], [1, '#2f5a9a'], [2, '#d2a23a']]) { const p = A(0.86 + i * 0.04), q = { x: p.x + nx * 0.3, z: p.z + nz * 0.3 }, g = gh(ctx, q.x, q.z); b.add('cyl6', '#9a9fa6', q.x, g, q.z, 0.018, 0.4, 0.018); b.add('box', c, q.x + ux * 0.05, g + 0.32, q.z + uz * 0.05, 0.1, 0.07, 0.01, ry); }
+  // Bäume entlang der Schanze
+  for (let i = 0, k = 0; i < 14 && k < 50; k++) {
+    const t = rng() * 0.8, s = rng() < 0.5 ? -1 : 1, o = s * (0.3 + rng() * 0.45), p = A(t), x = p.x + nx * o, z = p.z + nz * o;
+    const g = ctx.ground(x, z); if (g.e > 1 || g.s > 0.2) continue;
+    pine(b, x, g.h, z, 0.4 + rng() * 0.3, rng, GREENS, g.e > 0.55 ? WHITE : null); i++;
   }
 }
 
-function buildObservatory(b, pts, rng) {
-  const o = pts[0];
-  for (const p of pts.slice(1)) mountain(b, p.x, p.top, p.z, 1.4, 1.5 + rng() * 0.5, rng() * 6);
-  b.add('cone6', '#a6b2c4', o.x, o.top, o.z, 1.5, 0.6, 1.5);
-  const t = o.top + 0.45;
-  b.add('cyl8', '#eef0f6', o.x, t, o.z, 0.75, 0.45, 0.75);
-  b.add('sphere', '#c9d3e0', o.x, t + 0.45, o.z, 0.75);
-  b.add('box', '#2b2f3a', o.x, t + 0.65, o.z + 0.1, 0.12, 0.2, 0.33, 0, -0.6);
-  b.add('cyl8', '#3b4370', o.x, t + 0.7, o.z + 0.2, 0.09, 0.45, 0.09, 0, 0.9);
-  for (let i = 0; i < 4; i++) b.add('box', '#ffd45e', o.x + Math.cos(i * 1.6) * 0.38, t + 0.2, o.z + Math.sin(i * 1.6) * 0.38, 0.06, 0.1, 0.06, -i * 1.6);
+// Sternwarte auf einem eingeebneten Gipfel: Kuppelbau mit offenem Spalt und Teleskop, Nebenkuppel, Antenne, Serpentinenstraße
+function buildObservatory(b, pts, rng, ctx) {
+  const o = pts[0], other = pts[1];
+  // Serpentine von unten zum Gipfel (ins Gelände gemalt, siehe PADS)
+  const path = serpentine(other, o);
+  const ry = -Math.atan2(o.z - other.z, o.x - other.x);
+  const y = footing(b, ctx, o.x, o.z, 0.62, 0.62, ry);
+  b.add('box', '#b7b2a8', o.x, y, o.z, 0.66, 0.04, 0.66, ry);
+  // Hauptbau: Trommel, Kuppel mit Spalt, Teleskop
+  b.add('cyl16', '#e6e3dc', o.x, y + 0.04, o.z, 0.5, 0.3, 0.5);
+  b.add('cyl16', '#a9a59c', o.x, y + 0.33, o.z, 0.53, 0.03, 0.53);
+  b.add('dome', '#c8d3dc', o.x, y + 0.35, o.z, 0.5, 0.5, 0.5);
+  b.add('box', '#22252b', o.x, y + 0.36, o.z, 0.08, 0.27, 0.5, ry, 0, 0.35);
+  rod(b, '#f1efe9', o.x, y + 0.38, o.z, o.x + Math.cos(-ry) * 0.18, y + 0.58, o.z + Math.sin(-ry) * 0.18, 0.07, 'cyl16');
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.3; windowAt(b, o.x + Math.cos(a) * 0.252, y + 0.18, o.z + Math.sin(a) * 0.252, -a + Math.PI / 2, 0.05, 0.07); }
+  // Nebenbau mit kleiner Kuppel und Antenne
+  const n = loc(o.x, o.z, ry, -0.12, 0.42), ny = footing(b, ctx, n.x, n.z, 0.34, 0.22, ry);
+  b.add('box', '#d9d5cc', n.x, ny, n.z, 0.34, 0.18, 0.22, ry);
+  for (const lx of [-0.1, 0.02, 0.12]) { const p = loc(n.x, n.z, ry, lx, 0.112); windowAt(b, p.x, ny + 0.1, p.z, ry, 0.05, 0.06); }
+  { const p = loc(n.x, n.z, ry, 0.08, 0); b.add('cyl16', '#e6e3dc', p.x, ny + 0.18, p.z, 0.18, 0.06, 0.18); b.add('dome', '#c8d3dc', p.x, ny + 0.24, p.z, 0.18, 0.18, 0.18); }
+  { const p = loc(n.x, n.z, ry, -0.12, -0.04); rod(b, '#9a9fa6', p.x, ny + 0.18, p.z, p.x, ny + 0.62, p.z, 0.014); b.add('cyl16', '#e6e3dc', p.x, ny + 0.48, p.z, 0.12, 0.012, 0.12, 0, 0.5); }
+  // Auto, Felsen, Schnee und Steinmännchen
+  { const p = loc(o.x, o.z, ry, -0.42, -0.2), g = gh(ctx, p.x, p.z); b.add('box', '#2f3136', p.x, g, p.z, 0.15, 0.06, 0.08, ry); b.add('box', '#b9d3e6', p.x, g + 0.06, p.z, 0.08, 0.04, 0.075, ry); }
+  for (const p of pts.slice(1)) boulders(b, ctx, rng, p.x, p.z, 0.65, 6, undefined, 0.2, path.map(([x, z]) => [x, z, 0.1]));
+  cairn(b, loc(o.x, o.z, ry, 0.38, -0.3).x, gh(ctx, loc(o.x, o.z, ry, 0.38, -0.3).x, loc(o.x, o.z, ry, 0.38, -0.3).z), loc(o.x, o.z, ry, 0.38, -0.3).z, 0.8);
 }
 
 
@@ -906,22 +957,40 @@ function buildStaveChurch(b, pts, rng) {
   }
 }
 
-// Kupferbergwerk (wie in Falun – daher kommt die Falunrote Farbe)
-function buildCopperMine(b, pts, rng) {
-  for (const p of pts.slice(1)) mountain(b, p.x, p.top, p.z, 1.3, 1.2 + rng() * 0.5, rng() * 6, '#8e969f', null);
+// Kupferbergwerk am Bergfuß: Stollenmundloch im Hang, Grubenbahn mit Lore, Förderturm, rote Gebäude, Erzhalden
+function buildCopperMine(b, pts, rng, ctx) {
   const m = pts[0];
-  // Förderturm
-  for (const [lx, lz] of [[-0.15, -0.15], [0.15, -0.15], [-0.15, 0.15], [0.15, 0.15]]) b.add('box', '#7a2a20', m.x + lx * 0.7, m.top, m.z + lz * 0.7, 0.05, 1.0, 0.05, 0, lz * 0.5, -lx * 0.5);
-  b.add('box', '#7a2a20', m.x, m.top + 0.95, m.z, 0.26, 0.08, 0.26);
-  b.add('cyl8', '#3b3330', m.x, m.top + 1.12, m.z - 0.02, 0.32, 0.03, 0.32, 0, Math.PI / 2);
-  b.add('box', '#9b2f24', m.x + 0.45, m.top, m.z + 0.2, 0.42, 0.3, 0.32, 0.3);
-  b.add('roof', '#3f444c', m.x + 0.45, m.top + 0.3, m.z + 0.2, 0.48, 0.18, 0.36, 0.3);
-  // Erzhalden in Kupferfarbe, Lore auf Schienen
-  for (let i = 0; i < 3; i++) { const [x, z] = inHex(rng, 0.6); b.add('cone6', pick(rng, ['#b87333', '#9a5b2a', '#c9874a']), m.x + x, m.top, m.z + z, 0.3, 0.18, 0.3, rng() * 6); }
-  segment(b, m.x - 0.05, m.z + 0.3, m.x - 0.05, m.z + 0.9, m.top + 0.01, 0.03, 0.03, '#5a5f6a');
-  segment(b, m.x + 0.1, m.z + 0.3, m.x + 0.1, m.z + 0.9, m.top + 0.01, 0.03, 0.03, '#5a5f6a');
-  b.add('box', '#5a5f6a', m.x + 0.025, m.top + 0.04, m.z + 0.65, 0.22, 0.14, 0.28);
-  b.add('rock', '#b87333', m.x + 0.025, m.top + 0.18, m.z + 0.65, 0.18, 0.08, 0.22);
+  const ang = Math.atan2(-m.z, -m.x), ry = -ang, ux = Math.cos(ang), uz = Math.sin(ang), nx = -uz, nz = ux;   // bergauf zur Mitte
+  // Mundloch: Bogen aus Holz und Stein am Rand des Platzes, dahinter dunkler Stollen
+  const pt = { x: m.x + ux * 0.5, z: m.z + uz * 0.5 }, py = gh(ctx, m.x + ux * 0.4, m.z + uz * 0.4);
+  b.add('box', '#15120f', pt.x + ux * 0.04, py, pt.z + uz * 0.04, 0.16, 0.22, 0.2, ry);
+  b.add('arch', '#6f6a62', pt.x, py, pt.z, 0.34, 0.3, 0.1, ry + Math.PI / 2);
+  for (const s of [-1, 1]) b.add('box', '#5b3a2a', pt.x + nx * s * 0.075 - ux * 0.05, py, pt.z + nz * s * 0.075 - uz * 0.05, 0.03, 0.2, 0.03, ry);
+  b.add('box', '#5b3a2a', pt.x - ux * 0.05, py + 0.2, pt.z - uz * 0.05, 0.03, 0.03, 0.2, ry);
+  boulders(b, ctx, rng, pt.x, pt.z, 0.25, 5, ['#6f6a62', '#7e7870', '#5d5852'], 0.16, [[pt.x - ux * 0.1, pt.z - uz * 0.1, 0.14]]);
+  // Gleis aus dem Stollen über den Platz, Lore mit Kupfererz
+  const g0 = { x: pt.x - ux * 0.05, z: pt.z - uz * 0.05 }, g1 = { x: m.x - ux * 0.45, z: m.z - uz * 0.45 };
+  drape(b, ctx, g0.x, g0.z, g1.x, g1.z, 0.1, '#6b655d', 0.012, 4);
+  for (let i = 0; i <= 8; i++) { const t = i / 8, x = g0.x + (g1.x - g0.x) * t, z = g0.z + (g1.z - g0.z) * t; b.add('box', '#5b3a2a', x, gh(ctx, x, z) + 0.004, z, 0.02, 0.01, 0.09, ry); }
+  for (const s of [-1, 1]) drape(b, ctx, g0.x + nx * s * 0.03, g0.z + nz * s * 0.03, g1.x + nx * s * 0.03, g1.z + nz * s * 0.03, 0.008, '#5a5f6a', 0.012, 4, 0.016);
+  { const x = m.x - ux * 0.1, z = m.z - uz * 0.1, y = gh(ctx, x, z) + 0.02; b.add('box', '#4c4f55', x, y + 0.015, z, 0.14, 0.08, 0.09, ry); b.add('boulder', '#b87333', x, y + 0.1, z, 0.12, 0.06, 0.08, 1); for (const s of [-1, 1]) for (const f of [-1, 1]) b.add('cyl16', '#2a2c30', x + ux * f * 0.045 + nx * s * 0.045, y + 0.015, z + uz * f * 0.045 + nz * s * 0.045, 0.035, 0.012, 0.035, ry, Math.PI / 2); }
+  // Förderturm aus rot gestrichenem Holz mit Seilscheibe
+  const ft = { x: m.x + nx * 0.3, z: m.z + nz * 0.3 }, fy = footing(b, ctx, ft.x, ft.z, 0.26, 0.26, ry);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const lo = loc(ft.x, ft.z, ry, sx * 0.12, sz * 0.12), up = loc(ft.x, ft.z, ry, sx * 0.05, sz * 0.05); rod(b, '#7d2e22', lo.x, fy, lo.z, up.x, fy + 0.85, up.z, 0.035, 'box'); }
+  for (const f of [0.3, 0.6]) b.add('box', '#7d2e22', ft.x, fy + 0.85 * f, ft.z, 0.24 * (1 - f * 0.6), 0.03, 0.24 * (1 - f * 0.6), ry);
+  b.add('box', '#5e2219', ft.x, fy + 0.85, ft.z, 0.16, 0.04, 0.16, ry);
+  b.add('torus', '#33363d', ft.x, fy + 0.9, ft.z, 0.26, 0.6, 0.26, ry, Math.PI / 2);
+  // Grubengebäude (Falunrot) und Schmelzhütte mit Schornstein
+  { const p = { x: m.x - nx * 0.32 + ux * 0.05, z: m.z - nz * 0.32 + uz * 0.05 }; chalet(b, ctx, p.x, p.z, 0.42, 0.26, 0.22, ry, { wall: '#7d2e22', roof: '#2f3136', trim: '#efe9dc' }); }
+  { const p = { x: m.x - ux * 0.35 + nx * 0.22, z: m.z - uz * 0.35 + nz * 0.22 }, y = footing(b, ctx, p.x, p.z, 0.3, 0.22, ry); b.add('box', '#8a837a', p.x, y, p.z, 0.3, 0.2, 0.22, ry); b.add('roof', '#3c4148', p.x, y + 0.2, p.z, 0.36, 0.12, 0.26, ry + Math.PI / 2); const c = loc(p.x, p.z, ry, 0.1, -0.06); b.add('cyl16', '#7a5a48', c.x, y, c.z, 0.07, 0.6, 0.07); steam(b, c.x, y + 0.58, c.z, rng, 4, 0.6, '#c9c6c0'); }
+  // Halden: Kupfererz, taubes Gestein
+  for (const [lx, lz, c, s] of [[-0.4, -0.25, '#a0612c', 0.32], [-0.1, -0.42, '#6c665e', 0.4], [0.32, -0.38, '#8e5428', 0.26]]) { const x = m.x + ux * lx + nx * lz, z = m.z + uz * lx + nz * lz; b.add('cone8', c, x, gh(ctx, x, z) - 0.01, z, s, s * 0.45, s * 0.9, rng() * 6); }
+  // Hänge: Fels, ein paar Kiefern
+  for (const p of pts.slice(1)) {
+    boulders(b, ctx, rng, p.x, p.z, 0.7, 5, undefined, 0.22);
+    for (let i = 0; i < 3; i++) { const [dx, dz] = inHex(rng, 0.7), g = ctx.ground(p.x + dx, p.z + dz); if (g.e < 0.7) pine(b, p.x + dx, g.h, p.z + dz, 0.4 + rng() * 0.25, rng, GREENS, null); }
+  }
+  person(b, m.x - ux * 0.25 + nx * 0.1, gh(ctx, m.x - ux * 0.25 + nx * 0.1, m.z - uz * 0.25 + nz * 0.1), m.z - uz * 0.25 + nz * 0.1, rng, 0.6, '#d2a23a');
 }
 
 // Mittsommerfest: Mittsommerstange, Reigentanz, lange Tafel
@@ -1114,11 +1183,7 @@ function buildReindeerCamp(b, pts, rng) {
 // ---------- weitere Speziallandschaften: je Feldart zwei ----------
 
 // Stange zwischen zwei Punkten (Seile, Streben, Masten); form 'cyl6' rund, 'box' kantig
-function rod(b, color, x1, y1, z1, x2, y2, z2, th, form = 'cyl6') {
-  const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, len = Math.hypot(dx, dy, dz);
-  if (len < 1e-5) return;
-  b.add(form, color, x1, y1, z1, th, len, th, Math.atan2(dz, -dx), 0, Math.acos(Math.max(-1, Math.min(1, dy / len))));
-}
+// rod: siehe kit.js
 // Achse einer Reihe von Feldern: Richtung, Normale, Punkt bei (t entlang, o quer)
 function lineAxis(pts) {
   const a = pts[0], e = pts[pts.length - 1];
@@ -1294,87 +1359,78 @@ function buildOpera(b, pts, rng) {
   for (const q of pts.slice(1)) { birch(b, q.x * 1.15, top, q.z * 1.15, 0.6, rng); birch(b, q.x * 1.1 + 0.25, top, q.z * 1.1 - 0.2, 0.5, rng); }
 }
 
-// Seilbahn: Talstation, Stütze, Gipfelstation auf dem Fels, rote Gondeln am Seil
-function buildCableCar(b, pts, rng) {
-  const a = pts[0], m = pts[1], e = pts[pts.length - 1], top = a.top;
-  const { ry, ang } = lineAxis(pts);
-  const nx = -Math.sin(ang), nz = Math.cos(ang);
-  // Gipfel mit Schneeflecken
-  b.add('rock', '#8f979f', e.x, top + 0.3, e.z, 1.35, 1.45, 1.3, rng() * 6);
-  b.add('rock', '#9aa1a9', e.x + 0.35, top + 0.1, e.z - 0.3, 0.8, 0.8, 0.8, rng() * 6);
-  b.add('rock', '#7d848c', e.x - 0.3, top + 0.05, e.z + 0.35, 0.7, 0.6, 0.7, rng() * 6);
-  b.add('sphere', '#f4f8fb', e.x - 0.15, top + 0.88, e.z + 0.12, 0.45, 0.14, 0.4);
-  const sy = top + 0.98;
-  b.add('box', '#7d848c', e.x, sy - 0.1, e.z, 0.5, 0.12, 0.42, ry);
-  b.add('box', '#e6e9ee', e.x, sy, e.z, 0.44, 0.26, 0.36, ry);
-  b.add('box', '#b9d3e6', e.x, sy + 0.12, e.z, 0.445, 0.07, 0.365, ry);
-  b.add('box', '#3f444c', e.x, sy + 0.26, e.z, 0.5, 0.04, 0.42, ry);
-  // Talstation
-  b.add('box', '#9b2f24', a.x, top, a.z, 0.5, 0.3, 0.4, ry);
-  b.add('roof', '#3f444c', a.x, top + 0.3, a.z, 0.56, 0.16, 0.46, ry + Math.PI / 2);
-  b.add('box', '#ffd45e', loc(a.x, a.z, ry, 0, 0.205).x, top + 0.12, loc(a.x, a.z, ry, 0, 0.205).z, 0.2, 0.08, 0.01, ry);
-  // Stütze
-  const y0 = top + 0.34, y1 = sy + 0.2;
-  const cy = (y0 + y1) / 2 + 0.02;
-  for (const s of [-1, 1]) for (const f of [-1, 1]) {
-    const bp = loc(m.x, m.z, ry, f * 0.12, s * 0.12);
-    rod(b, '#5a5f6a', bp.x, top, bp.z, m.x + nx * s * 0.04, cy, m.z + nz * s * 0.04, 0.035, 'box');
+// Seilbahn: Talstation im Tal, eine hohe Stütze am Hang, Bergstation auf dem Gipfel, zwei Gondeln am Tragseil
+function buildCableCar(b, pts, rng, ctx) {
+  const a = pts[0], m = pts[1], e = pts[pts.length - 1];
+  const ang = Math.atan2(e.z - a.z, e.x - a.x), ry = -ang, ux = Math.cos(ang), uz = Math.sin(ang), nx = -uz, nz = ux;
+  // Talstation: Betonsockel, Glasfront, flaches Dach
+  const ay = footing(b, ctx, a.x, a.z, 0.5, 0.4, ry);
+  b.add('box', '#b9b5ad', a.x, ay, a.z, 0.5, 0.16, 0.4, ry);
+  b.add('box', '#b9d3e6', a.x, ay + 0.16, a.z, 0.46, 0.14, 0.36, ry);
+  b.add('box', '#3c4148', a.x, ay + 0.3, a.z, 0.56, 0.035, 0.46, ry);
+  for (let i = -2; i <= 2; i++) { const p = loc(a.x, a.z, ry, i * 0.09, 0.181); b.add('box', '#3c4148', p.x, ay + 0.16, p.z, 0.012, 0.14, 0.012, ry); }
+  b.add('box', '#7a3328', loc(a.x, a.z, ry, -0.33, 0).x, ay, loc(a.x, a.z, ry, -0.33, 0).z, 0.16, 0.22, 0.3, ry);
+  // Bergstation
+  const ey = footing(b, ctx, e.x, e.z, 0.42, 0.36, ry);
+  b.add('box', '#9b968d', e.x, ey, e.z, 0.42, 0.12, 0.36, ry);
+  b.add('box', '#b9d3e6', e.x, ey + 0.12, e.z, 0.38, 0.13, 0.32, ry);
+  b.add('box', '#3c4148', e.x, ey + 0.25, e.z, 0.48, 0.035, 0.42, ry);
+  { const p = loc(e.x, e.z, ry, 0.12, -0.3); b.add('box', '#8a837a', p.x, gh(ctx, p.x, p.z), p.z, 0.24, 0.08, 0.16, ry); for (let i = 0; i < 3; i++) person(b, p.x + nx * (i - 1) * 0.06, gh(ctx, p.x, p.z) + 0.08, p.z + nz * (i - 1) * 0.06, rng, 0.5); }
+  // Stütze am Hang, hoch genug über dem Gelände
+  const s0 = { x: a.x + ux * 0.22, y: ay + 0.26, z: a.z + uz * 0.22 }, s1 = { x: e.x - ux * 0.2, y: ey + 0.22, z: e.z - uz * 0.2 };
+  const gm = gh(ctx, m.x, m.z), line = (s0.y + s1.y) / 2;
+  const py = pylon(b, ctx, m.x, m.z, Math.max(0.45, line - gm + 0.12), ry, '#7a7f86', 0.13);
+  for (const s of [-1, 1]) {
+    const o = (p) => ({ x: p.x + nx * s * 0.17, y: p.y, z: p.z + nz * s * 0.17 });
+    const A0 = o(s0), M = o({ x: m.x, y: py, z: m.z }), E = o(s1);
+    cable(b, A0, M, 0.04, 8, '#2a2c30', 0.014);
+    cable(b, M, E, 0.04, 8, '#2a2c30', 0.014);
+    // Gondel: Gehänge, Kabine mit Fensterband
+    const [P1, P2, t] = s > 0 ? [A0, M, 0.55] : [M, E, 0.4];
+    const c = cableAt(P1, P2, t, 0.04);
+    rod(b, '#3a3d42', c.x, c.y - 0.18, c.z, c.x, c.y, c.z, 0.012);
+    b.add('box', '#a8322a', c.x, c.y - 0.34, c.z, 0.17, 0.16, 0.14, ry);
+    b.add('box', '#b9d3e6', c.x, c.y - 0.26, c.z, 0.175, 0.06, 0.145, ry);
+    b.add('box', '#3c4148', c.x, c.y - 0.185, c.z, 0.14, 0.015, 0.11, ry);
   }
-  b.add('box', '#5a5f6a', m.x, cy, m.z, 0.06, 0.05, 0.3, ry);
-  // Seile (zwei, leicht durchhängend) und Gondeln
-  const ropeAt = (f, s) => {
-    const x = a.x + (e.x - a.x) * f + nx * s * 0.07, z = a.z + (e.z - a.z) * f + nz * s * 0.07;
-    const g = f < 0.5 ? f / 0.5 : (f - 0.5) / 0.5, ya = f < 0.5 ? y0 : cy, yb = f < 0.5 ? cy : y1;
-    return { x, y: ya + (yb - ya) * g - Math.sin(g * Math.PI) * 0.05, z };
-  };
-  for (const s of [-1, 1]) for (let k = 0; k < 8; k++) {
-    const p1 = ropeAt(k / 8, s), p2 = ropeAt((k + 1) / 8, s);
-    rod(b, '#2f3136', p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, 0.012);
+  // Wald im Tal und am unteren Hang
+  for (let i = 0, k = 0; i < 20 && k < 70; k++) {
+    const p = pts[Math.floor(rng() * pts.length)], [dx, dz] = inHex(rng, 0.8), x = p.x + dx, z = p.z + dz;
+    if (Math.abs((x - a.x) * nx + (z - a.z) * nz) < 0.3 || Math.hypot(x - a.x, z - a.z) < 0.35 || Math.hypot(x - e.x, z - e.z) < 0.35) continue;
+    const g = ctx.ground(x, z); if (g.e > 0.8 || g.s > 0.2) continue;
+    pine(b, x, g.h, z, 0.42 + rng() * 0.3, rng, GREENS, g.e > 0.5 ? WHITE : null); i++;
   }
-  for (const [f, s] of [[0.3, 1], [0.72, -1]]) {
-    const p = ropeAt(f, s);
-    rod(b, '#5a5f6a', p.x, p.y - 0.14, p.z, p.x, p.y, p.z, 0.012);
-    b.add('box', '#d94a4a', p.x, p.y - 0.28, p.z, 0.15, 0.15, 0.13, ry);
-    b.add('box', '#b9d3e6', p.x, p.y - 0.2, p.z, 0.155, 0.05, 0.135, ry);
-    b.add('box', '#3f444c', p.x, p.y - 0.14, p.z, 0.12, 0.015, 0.1, ry);
-  }
-  // Wald und Wanderer im Tal
-  for (const [x, z] of placeSpread(rng, 5, 0.3, 0.7)) if (Math.hypot(x, z) > 0.35) pine(b, a.x + x, top, a.z + z, 0.5 + rng() * 0.25, rng, GREENS, null);
-  for (const [x, z] of placeSpread(rng, 3, 0.35, 0.6)) if (Math.hypot(x, z) > 0.3) pine(b, m.x + x, top, m.z + z, 0.45 + rng() * 0.2, rng, GREENS, null);
-  person(b, m.x + 0.3, top, m.z + 0.2, rng, 0.8);
+  boulders(b, ctx, rng, e.x, e.z, 0.7, 6, undefined, 0.2, [[e.x, e.z, 0.32]]);
+  for (let i = 0; i < 3; i++) { const p = loc(a.x, a.z, ry, -0.1 + i * 0.1, 0.34); person(b, p.x, gh(ctx, p.x, p.z), p.z, rng, 0.55); }
 }
 
-// Felszunge (wie Trolltunga): schroffes Felsmassiv, waagrecht hinausragende Platte über einem Bergsee, Wanderer
-function buildRockTongue(b, pts, rng) {
-  const top = pts[0].top, lake = pts[pts.length - 1], m = mid(pts), s = pts[0];
-  b.add('cyl8', '#3d79b0', lake.x, top + 0.008, lake.z, 1.4, 0.02, 1.3);
-  for (let i = 0; i < 5; i++) { const a = rng() * Math.PI * 2; b.add('rock', pick(rng, ['#8a9099', '#7d848c']), lake.x + Math.cos(a) * 0.72, top, lake.z + Math.sin(a) * 0.66, 0.32, 0.2, 0.26, rng() * 6); }
-  // Massiv aus großen, überlappenden Felsblöcken
-  const ph = 0.78;
-  const rocks = ['#8f979f', '#9aa1a9', '#7d848c', '#a3a9ae'];
-  for (const p of [s, m]) {
-    b.add('rock', pick(rng, rocks), p.x, top + ph * 0.42, p.z, 1.05, ph * 1.1, 1.0, rng() * 6);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + rng() * 0.4, r = 0.38 + rng() * 0.12;
-      const hh = ph * (0.75 + rng() * 0.3);
-      b.add('rock', pick(rng, rocks), p.x + Math.cos(a) * r, top + hh * 0.42, p.z + Math.sin(a) * r, 0.55 + rng() * 0.2, hh, 0.5 + rng() * 0.2, rng() * 6);
-    }
-    for (let i = 0; i < 2; i++) { const [x, z] = inHex(rng, 0.3); b.add('sphere', '#f4f8fb', p.x + x, top + ph * 0.97, p.z + z, 0.3, 0.06, 0.22, rng() * 6); }
-    const [x, z] = inHex(rng, 0.3); b.add('sphere', '#8a9b6c', p.x + x, top + ph * 0.95, p.z + z, 0.34, 0.07, 0.28, rng() * 6);
-  }
-  { const c = { x: (s.x + m.x) / 2, z: (s.z + m.z) / 2 }; b.add('rock', pick(rng, rocks), c.x, top + ph * 0.38, c.z, 0.8, ph * 0.95, 0.7, rng() * 6); }
-  // Felszunge Richtung See, leicht ansteigend
-  const dir = Math.atan2(lake.z - m.z, lake.x - m.x), ry = -dir;
-  const tg = loc(m.x, m.z, ry, 0.95, 0);
-  b.add('box', '#9aa1a9', tg.x, top + ph - 0.1, tg.z, 1.0, 0.1, 0.3, ry, 0, 0.06);
-  { const u = loc(m.x, m.z, ry, 0.62, 0); b.add('rock', '#7d848c', u.x, top + ph - 0.2, u.z, 0.42, 0.22, 0.34, ry); }
-  const tip = loc(m.x, m.z, ry, 1.38, 0);
-  person(b, tip.x, top + ph + 0.02, tip.z, rng, 0.75, '#e07b39');
-  b.add('box', '#e07b39', tip.x - 0.035, top + ph + 0.17, tip.z, 0.02, 0.12, 0.02, 0, 0, 0.5);
-  // Wanderer und Steinmännchen auf dem Massiv
-  cairn(b, s.x + 0.15, top + ph * 0.95, s.z + 0.1, 0.9);
-  person(b, s.x - 0.2, top + ph * 0.92, s.z - 0.15, rng, 0.7);
-  person(b, m.x - 0.1, top + ph * 0.95, m.z + 0.15, rng, 0.7);
+// Felszunge: schroffer Bergrücken, eine Felsplatte ragt waagrecht über einen tiefen Bergsee hinaus; Wanderer
+function buildRockTongue(b, pts, rng, ctx) {
+  const s = pts[0], m = mid(pts), lake = pts[pts.length - 1];
+  // Bergsee im eingeebneten Kessel
+  const ly = gh(ctx, lake.x, lake.z) + 0.012;
+  b.add('cyl16', '#2b5a85', lake.x, ly - 0.03, lake.z, 0.98, 0.035, 0.86, rng() * 6);
+  boulders(b, ctx, rng, lake.x, lake.z, 0.72, 9, undefined, 0.2, [[lake.x, lake.z, 0.5]]);
+  // Zunge: vom Hang (am Kesselrand) waagrecht hinaus
+  const dir = Math.atan2(lake.z - m.z, lake.x - m.x), ry = -dir, ux = Math.cos(dir), uz = Math.sin(dir);
+  let best = { t: 0.35, h: -1 };
+  for (const t of [0.2, 0.3, 0.4, 0.5]) { const h = gh(ctx, m.x + (lake.x - m.x) * t, m.z + (lake.z - m.z) * t); if (h > best.h) best = { t, h }; }
+  const r0 = { x: m.x + (lake.x - m.x) * best.t, z: m.z + (lake.z - m.z) * best.t }, ty = best.h - 0.02;
+  const len = 0.75;
+  const c = { x: r0.x + ux * len / 2, z: r0.z + uz * len / 2 };
+  b.add('boulder', '#7e858c', c.x, ty - 0.03, c.z, len, 0.09, 0.22, ry, 0, 0.03);
+  b.add('box', '#868d94', c.x, ty - 0.02, c.z, len * 0.95, 0.06, 0.18, ry, 0, 0.04);
+  for (let i = 0; i < 3; i++) { const p = { x: r0.x + ux * (0.1 + i * 0.12), z: r0.z + uz * (0.1 + i * 0.12) }; b.add('boulder', '#6f767d', p.x, ty - 0.1 - i * 0.04, p.z, 0.22 - i * 0.04, 0.16, 0.2, rng() * 6); }
+  const tip = { x: r0.x + ux * (len - 0.08), z: r0.z + uz * (len - 0.08) };
+  person(b, tip.x, ty + 0.025, tip.z, rng, 0.65, '#e07b39');
+  // Wanderweg über den Rücken, Wanderer, Steinmännchen auf der höchsten Stelle
+  const trail = tongueTrail(pts);
+  let top = { x: s.x, z: s.z, h: -1 };
+  for (let i = 0; i < 24; i++) { const p = pts[i % 2], [dx, dz] = inHex(rng, 0.6), h = gh(ctx, p.x + dx, p.z + dz); if (h > top.h) top = { x: p.x + dx, z: p.z + dz, h }; }
+  cairn(b, top.x, top.h, top.z, 0.9);
+  for (const f of [0.3, 0.65]) { const i = Math.floor(f * (trail.length - 1)), [x0, z0] = trail[i], [x1, z1] = trail[i + 1], x = (x0 + x1) / 2, z = (z0 + z1) / 2; person(b, x, gh(ctx, x, z), z, rng, 0.6); }
+  boulders(b, ctx, rng, s.x, s.z, 0.7, 6, undefined, 0.24);
+  boulders(b, ctx, rng, m.x, m.z, 0.6, 4, undefined, 0.22, [[r0.x, r0.z, 0.2]]);
 }
 
 // Feuerwachturm im Wald: hoher Holzturm mit Kanzel, Försterhütte, Brennholz, dichter Tannenwald
@@ -1640,6 +1696,37 @@ const LINE4 = [[-1, 0], [0, 0], [1, 0], [2, 0]];
 const shape = (s, t) => s.map(([q, r]) => [q, r, t]);
 const L = (id, name, s, t, build) => ({ id, name, bonus: s.length >= 4 ? 30 : 20, cells: shape(s, t), build });
 
+// Linien, die Bauplatz (Gelände) und Modell gemeinsam brauchen
+const SNOW_PAINT = { color: '#eef2f6', det: [0, 0, 0, 1] }, GRAVEL = { color: '#8a857c', det: [0, 0.35, 0, 0] };
+function skiPistes([lo, , hi]) {
+  const ang = Math.atan2(hi.z - lo.z, hi.x - lo.x), nx = -Math.sin(ang), nz = Math.cos(ang);
+  return [-1, 1].map((s) => {
+    const path = [];
+    for (let i = 0; i <= 10; i++) {
+      const t = 0.92 - i * 0.085, o = s * (0.36 + 0.16 * Math.sin(t * 9 + s));
+      path.push([lo.x + (hi.x - lo.x) * t + nx * o, lo.z + (hi.z - lo.z) * t + nz * o]);
+    }
+    return path;
+  });
+}
+function serpentine(from, to, n = 12, amp = 0.28) {
+  const dx = to.x - from.x, dz = to.z - from.z, L = Math.hypot(dx, dz), path = [];
+  for (let i = 0; i <= n; i++) { const t = i / n, w = Math.sin(t * Math.PI * 3) * amp * (1 - t); path.push([from.x + dx * t - dz / L * w, from.z + dz * t + dx / L * w]); }
+  return path;
+}
+const tongueTrail = (pts) => { const s = pts[0], m = mid(pts), l = pts[pts.length - 1]; return [[s.x, s.z], [(s.x + m.x) / 2 + 0.1, (s.z + m.z) / 2], [m.x, m.z], [m.x + (l.x - m.x) * 0.3, m.z + (l.z - m.z) * 0.3]]; };
+const pathPads = (path, r, paint) => path.slice(1).map(([x, z], i) => ({ ax: path[i][0], az: path[i][1], bx: x, bz: z, r, fall: 0.05, flat: false, paint: paint.color, det: paint.det }));
+const jumpLine = (pts) => { const a = pts[0], f = pts[pts.length - 1]; return [0.45, 1.0].map((t) => [a.x + (f.x - a.x) * t, a.z + (f.z - a.z) * t]); };
+
+// Bauplätze im Gelände (lokal zum Mittelpunkt der Speziallandschaft): dort wird eingeebnet
+const PADS = {
+  skistation: (pts) => [{ x: pts[0].x, z: pts[0].z, r: 0.42, rel: 0.7, fall: 0.4 }, ...skiPistes(pts).flatMap((p) => pathPads(p, 0.1, SNOW_PAINT))],
+  skijump: (pts) => { const f = pts[pts.length - 1]; return [{ x: f.x, z: f.z, r: 0.36, rel: 0.65, fall: 0.4 }, ...pathPads(jumpLine(pts), 0.15, SNOW_PAINT)]; },
+  observatory: (pts) => [{ x: pts[0].x, z: pts[0].z, r: 0.34, e: 0.9, rel: 1.0, fall: 0.4 }, ...pathPads(serpentine(pts[1], pts[0]).slice(0, -1), 0.04, GRAVEL)],
+  mine: ([m]) => [{ x: m.x, z: m.z, r: 0.46, rel: 0.75, fall: 0.35 }],
+  cablecar: ([a]) => [{ x: a.x, z: a.z, r: 0.4, rel: 0.65, fall: 0.4 }],
+  rocktongue: (pts) => { const l = pts[pts.length - 1]; return [{ x: l.x, z: l.z, r: 0.46, rel: 0.6, fall: 0.3 }, ...pathPads(tongueTrail(pts), 0.03, GRAVEL)]; },
+};
 const LANDMARKS = [
   L('orcabay', 'Orca-Fjord', TRI, 'water', buildOrcaBay),
   L('lighthouse', 'Leuchtturm-Insel', LINE3, 'water', buildLighthouseIsle),
@@ -1679,6 +1766,18 @@ const LANDMARKS = [
   L('postmills', 'Bockwindmühlen', LINE3, 'meadow', buildPostMills),
   L('horses', 'Fjordpferde-Koppel', RHOMB, 'meadow', buildHorsePaddock),
 ];
+for (const d of LANDMARKS) if (PADS[d.id]) d.pads = PADS[d.id];
+
+// Rand einzigartiger Felder: passt sich der Landschaft der Nachbarn an
+const RIM = (b) => ({
+  rock: (x, y, z, rng, s) => b.add('boulder', pick(rng, ['#7e858c', '#8d939a', '#6f767d']), x, y + 0.03 * s, z, 0.2 * s, 0.13 * s, 0.17 * s, rng() * 6),
+  forest: (x, y, z, rng, s) => pine(b, x, y, z, 0.5 * s, rng, GREENS, null),
+  snow: (x, y, z, rng, s) => b.add('puff', '#eef2f6', x, y - 0.02, z, 0.26 * s, 0.07 * s, 0.22 * s, rng() * 6),
+  meadow: (x, y, z, rng, s) => { b.add('sphere', pick(rng, ['#4f7a35', '#5c8a3c']), x, y + 0.05 * s, z, 0.14 * s, 0.1 * s, 0.14 * s); b.add('cone6', pick(rng, ['#8a5cc7', '#d46aa8', '#f2d04a']), x + 0.08, y, z + 0.05, 0.04, 0.14 * s, 0.04); },
+  village: (x, y, z, rng, s) => { b.add('box', '#7a5a3c', x, y, z, 0.03, 0.1, 0.03); b.add('box', '#7a5a3c', x, y + 0.07, z, 0.2 * s, 0.02, 0.015, rng() * 3); },
+  water: (x, y, z, rng, s, g) => { if (g.s < 0.5) for (let k = 0; k < 4; k++) b.add('cyl6', '#5d7a3e', x + (rng() - 0.5) * 0.08, y, z + (rng() - 0.5) * 0.08, 0.012, 0.14 * s, 0.012); },
+});
+const withRim = (u) => ({ ...u, build: (b, rng, top, ctx) => { u.build(b, rng, top, ctx); adaptiveRim(b, ctx, rng, RIM(b)); } });
 
 // ---------- Umgebung: schwebende Pollen und Samen im Sommerwind ----------
 function moteTexture() {
@@ -1757,17 +1856,16 @@ function uniqueBoathouse(b, rng, top) {
   birch(b, 0.45, top, -0.4, 0.6, rng);
 }
 
-// Fjellhütte des Wandervereins: rot, Grasdach unter Schnee, Ski an der Wand
-function uniqueSkiHut(b, rng, top) {
-  for (let i = 0; i < 4; i++) { const [x, z] = inHex(rng, 0.62); b.add('rock', '#f4f9ff', x, top, z, 0.22, 0.12, 0.2, rng() * 6); }
+// Fjellhütte im Schnee: Blockhaus mit Schneedach und Balkon, Rauch aus dem Kamin, Skier, Schlitten, Holzstapel
+function uniqueSkiHut(b, rng, top, ctx) {
   const ry = -0.4;
-  b.add('box', '#9b2f24', 0, top, 0, 0.6, 0.36, 0.44, ry);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const p = loc(0, 0, ry, sx * 0.3, sz * 0.22); b.add('box', TRIM, p.x, top, p.z, 0.03, 0.36, 0.03, ry); }
-  b.add('roof', WHITE, 0, top + 0.36, 0, 0.7, 0.3, 0.52, ry);
-  for (const lx of [-0.15, 0.15]) { const p = loc(0, 0, ry, lx, 0.226); b.add('box', '#ffd45e', p.x, top + 0.12, p.z, 0.09, 0.09, 0.01, ry); }
-  for (let i = 0; i < 3; i++) { const p = loc(0, 0, ry, 0.36 + i * 0.05, 0.1); b.add('box', pick(rng, ['#c0392b', '#2e5fa8', '#f2c14e']), p.x, top, p.z, 0.025, 0.4, 0.012, ry, 0, -0.2); }
-  cairn(b, -0.45, top, 0.35);
-  pine(b, 0.45, top, -0.4, 0.5, rng);
+  const y = chalet(b, ctx, 0, 0, 0.56, 0.4, 0.3, ry, { wall: '#7a3328', roof: '#3c4148', snow: true, balcony: true, y: top });
+  { const p = loc(0, 0, ry, 0.56 * 0.28, -0.4 * 0.18); steam(b, p.x, y + 0.3 + 0.22 * 1.2, p.z, rng, 5, 0.7, '#dfe3e6'); }
+  for (let i = 0; i < 3; i++) { const p = loc(0, 0, ry, -0.12 + i * 0.07, 0.29); b.add('box', pick(rng, ['#b3392f', '#2f5a9a', '#d2a23a']), p.x, top, p.z, 0.022, 0.34, 0.01, ry, 0, -0.18); }
+  { const p = loc(0, 0, ry, 0.42, 0.2); kicksled(b, p.x, top, p.z, ry + 0.6); }
+  for (let row = 0; row < 2; row++) for (let i = 0; i < 4 - row; i++) { const p = loc(0, 0, ry, -0.32 + (i + row * 0.5) * 0.07, -0.27); b.add('cyl16', '#8a5a3a', p.x, top + 0.035 + row * 0.06, p.z, 0.065, 0.22, 0.065, ry, 0, Math.PI / 2); }
+  for (let i = 0; i < 5; i++) { const [x, z] = inHex(rng, 0.55); if (Math.hypot(x, z) > 0.4) b.add('puff', '#eef2f6', x, top - 0.02, z, 0.24, 0.07, 0.2, rng() * 6); }
+  cairn(b, -0.42, top, 0.3, 0.8);
 }
 
 // Dalapferd: großes rotes Holzpferd mit Blumenmalerei
@@ -1822,20 +1920,27 @@ function uniqueCabin(b, rng, top) {
   for (let row = 0; row < 2; row++) for (let i = 0; i < 3 - row; i++) b.add('cyl8', '#b07a4a', -0.38 + (i + row * 0.5) * 0.1, top + 0.05 + row * 0.09, -0.32, 0.1, 0.32, 0.1, 0.5, 0, Math.PI / 2);
 }
 
-function uniqueChapel(b, rng, top) {
-  mountain(b, -0.3, top, -0.35, 0.7, 0.8, 0.4);
-  const ry = 0.6;
-  b.add('box', '#f2efe8', 0.1, top, 0.15, 0.34, 0.3, 0.52, ry);
-  b.add('roof', '#c9493f', 0.1, top + 0.3, 0.15, 0.42, 0.22, 0.58, ry);
-  const t = loc(0.1, 0.15, ry, 0, 0.3);
-  b.add('box', '#f2efe8', t.x, top, t.z, 0.2, 0.62, 0.2, ry);
-  b.add('cone4', '#c9493f', t.x, top + 0.62, t.z, 0.3, 0.34, 0.3, ry + Math.PI / 4);
-  b.add('box', '#e8c25a', t.x, top + 0.98, t.z, 0.02, 0.12, 0.02, ry);
-  b.add('box', '#e8c25a', t.x, top + 1.03, t.z, 0.08, 0.02, 0.02, ry);
-  const d = loc(0.1, 0.15, ry, 0, 0.41);
-  b.add('box', '#5a4636', d.x, top, d.z, 0.08, 0.14, 0.015, ry);
-  for (let i = 0; i < 4; i++) b.add('rock', '#aab4c4', 0.35 + i * 0.05, top, 0.45 - i * 0.12, 0.1, 0.04, 0.1, i);
-  pine(b, 0.5, top, -0.15, 0.5, rng, GREENS, null);
+// Bergkapelle: weiß verputzte Kapelle auf Steinsockel, Glockenturm mit Schallöffnungen, Kreuze, Trockenmauer
+function uniqueChapel(b, rng, top, ctx) {
+  const ry = 0.6, W = '#e7e2d6', R = '#3d4249';
+  b.add('box', '#77716a', 0.05, top - 0.01, 0.1, 0.4, 0.05, 0.6, ry);
+  b.add('box', W, 0.05, top + 0.04, 0.1, 0.32, 0.28, 0.5, ry);
+  for (const lz of [-0.12, 0.06]) for (const s of [-1, 1]) { const p = loc(0.05, 0.1, ry, s * 0.163, lz); b.add('arch', '#6e5a48', p.x, top + 0.12, p.z, 0.1, 0.14, 0.012, ry + Math.PI / 2); b.add('box', '#b9d3e6', p.x, top + 0.12, p.z, 0.05, 0.1, 0.008, ry + Math.PI / 2); }
+  b.add('roof', '#4f4a45', 0.05, top + 0.305, 0.1, 0.42, 0.25, 0.58, ry);
+  b.add('roof', R, 0.05, top + 0.32, 0.1, 0.4, 0.23, 0.56, ry);
+  // Turm über dem Eingang
+  const t = loc(0.05, 0.1, ry, 0, 0.3);
+  b.add('box', W, t.x, top, t.z, 0.2, 0.6, 0.2, ry);
+  for (const k of [0, 1, 2, 3]) { const p = loc(t.x, t.z, ry + k * Math.PI / 2, 0, 0.101); b.add('arch', '#55504a', p.x, top + 0.44, p.z, 0.1, 0.12, 0.01, ry + k * Math.PI / 2); b.add('box', '#1d1f23', p.x, top + 0.44, p.z, 0.05, 0.09, 0.008, ry + k * Math.PI / 2); }
+  b.add('box', '#c9c3b6', t.x, top + 0.6, t.z, 0.23, 0.03, 0.23, ry);
+  b.add('cone4', R, t.x, top + 0.63, t.z, 0.28, 0.36, 0.28, ry + Math.PI / 4);
+  b.add('box', '#e8c25a', t.x, top + 0.99, t.z, 0.015, 0.13, 0.015, ry);
+  b.add('box', '#e8c25a', t.x, top + 1.07, t.z, 0.07, 0.015, 0.015, ry);
+  { const d = loc(0.05, 0.1, ry, 0, 0.401); b.add('arch', '#6e5a48', d.x, top, d.z, 0.12, 0.18, 0.02, ry); b.add('box', '#4c3326', d.x, top, d.z, 0.07, 0.15, 0.012, ry); }
+  // kleiner Friedhof mit Holzkreuzen, Trockenmauer im Bogen
+  for (let i = 0; i < 4; i++) { const p = loc(0.05, 0.1, ry, 0.3, -0.18 + i * 0.12); b.add('box', '#6b4a33', p.x, top, p.z, 0.012, 0.1, 0.012, ry); b.add('box', '#6b4a33', p.x, top + 0.065, p.z, 0.012, 0.012, 0.05, ry); }
+  for (let i = 0; i < 12; i++) { const a = 1.2 + i * 0.32, x = Math.cos(a) * 0.52, z = Math.sin(a) * 0.48; b.add('boulder', pick(rng, ['#8a8580', '#7a756f', '#96918a']), x, gh(ctx, x, z) + 0.02, z, 0.1, 0.07, 0.08, i); }
+  pine(b, 0.48, gh(ctx, 0.48, -0.28), -0.28, 0.5, rng, GREENS, null);
 }
 
 function uniqueTownHall(b, rng, top) {
@@ -1854,16 +1959,29 @@ function uniqueTownHall(b, rng, top) {
   for (const x of [-0.55, 0.55]) birch(b, x, top, 0.3, 0.6, rng);
 }
 
-function uniqueHotSpring(b, rng, top) {
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2;
-    b.add('rock', pick(rng, ['#8e9bb0', '#9aa6b8', '#7d8aa0']), Math.cos(a) * 0.42, top, Math.sin(a) * 0.36, 0.2, 0.16, 0.2, i);
+// Heiße Quelle: natürliches Becken im Fels mit milchig-türkisem Wasser, Sinterterrassen, Dampf, Holzsteg, Badende
+function uniqueHotSpring(b, rng, top, ctx) {
+  const POOL = '#6fd1c9';
+  // Sinterterrassen (hell, gestuft) unterhalb des Beckens
+  for (let k = 0; k < 3; k++) { const x = 0.22 + k * 0.07, z = 0.18 + k * 0.05; b.add('cyl16', '#d8cfbc', x, top - 0.01 - k * 0.012, z, 0.34 - k * 0.07, 0.03, 0.26 - k * 0.05, 0.4); b.add('cyl16', POOL, x, top + 0.012 - k * 0.012, z, 0.28 - k * 0.07, 0.008, 0.2 - k * 0.05, 0.4); }
+  // Becken: Wasserfläche mit Rand aus Steinen
+  b.add('cyl16', '#4d6a68', -0.04, top - 0.03, -0.02, 0.6, 0.03, 0.48, 0.3);
+  b.add('cyl16', POOL, -0.04, top + 0.004, -0.02, 0.56, 0.012, 0.44, 0.3);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + rng() * 0.15;
+    const x = -0.04 + Math.cos(a) * 0.3, z = -0.02 + Math.sin(a) * 0.24;
+    b.add('boulder', pick(rng, ['#7a7f86', '#8a8f95', '#6b7077', '#9a8f80']), x, top + 0.02, z, 0.1 + rng() * 0.06, 0.07 + rng() * 0.04, 0.09 + rng() * 0.05, rng() * 6);
   }
-  b.add('cyl8', '#6fd1c9', 0, top, 0, 0.78, 0.03, 0.66);
-  for (let i = 0; i < 4; i++) b.add('sphere', '#ffffff', -0.1 + i * 0.08, top + 0.2 + i * 0.13, 0.03 * i, 0.12 - i * 0.015);
-  mountain(b, 0.4, top, -0.45, 0.5, 0.55, 0.2);
-  b.add('box', '#8b5a3c', -0.45, top, 0.4, 0.26, 0.22, 0.22, 0.6);
-  b.add('roof', '#6f8f45', -0.45, top + 0.22, 0.4, 0.32, 0.14, 0.26, 0.6);
+  // Badende (Köpfe und Schultern im Wasser)
+  for (const [x, z] of [[-0.12, -0.06], [0.05, 0.06], [-0.02, -0.14]]) { b.add('sphere', '#e8bfa0', x, top + 0.04, z, 0.055); b.add('sphere', pick(rng, ['#3a2a20', '#8a6a3a', '#2a2520']), x, top + 0.065, z - 0.005, 0.045, 0.03, 0.05); }
+  steam(b, -0.08, top, -0.02, rng, 4, 0.5);
+  steam(b, 0.1, top, 0.05, rng, 3, 0.4);
+  // Holzsteg mit Bank und Handtüchern, kleine Umkleide
+  const ry = 0.3, dk = loc(0, 0, ry, -0.32, 0.3);
+  b.add('box', '#7a5a3c', dk.x, top, dk.z, 0.3, 0.025, 0.16, ry);
+  for (let i = 0; i < 5; i++) { const p = loc(dk.x, dk.z, ry, -0.12 + i * 0.06, 0); b.add('box', '#5e4330', p.x, top + 0.025, p.z, 0.008, 0.004, 0.16, ry); }
+  { const p = loc(dk.x, dk.z, ry, 0, 0.05); b.add('box', '#6b4a33', p.x, top + 0.025, p.z, 0.2, 0.05, 0.04, ry); b.add('box', '#d9d4c8', p.x - 0.04, top + 0.078, p.z, 0.06, 0.012, 0.04, ry); b.add('box', '#b3392f', p.x + 0.05, top + 0.078, p.z, 0.06, 0.012, 0.04, ry); }
+  chalet(b, ctx, 0.36, -0.32, 0.22, 0.18, 0.18, ry + 0.9, { wall: '#6b4a33', roof: '#3c4148', y: top });
 }
 
 
@@ -1906,12 +2024,12 @@ export default {
   uniques: [
     { id: 'cabin', name: 'Waldhütte', likes: 'forest', mult: 2, build: uniqueCabin },
     { id: 'boathouse', name: 'Bootshaus', likes: 'water', mult: 2, build: uniqueBoathouse },
-    { id: 'chapel', name: 'Bergkapelle', likes: 'rock', mult: 2, build: uniqueChapel },
+    { id: 'chapel', name: 'Bergkapelle', likes: 'rock', mult: 2, build: uniqueChapel, pad: 0.52 },
     { id: 'townhall', name: 'Rathaus', likes: 'village', mult: 2, build: uniqueTownHall },
-    { id: 'skihut', name: 'Fjellhütte', likes: 'snow', mult: 2, build: uniqueSkiHut },
-    { id: 'hotspring', name: 'Heiße Quelle', likes: 'rock', mult: 3, build: uniqueHotSpring },
+    { id: 'skihut', name: 'Fjellhütte', likes: 'snow', mult: 2, build: uniqueSkiHut, pad: 0.5 },
+    { id: 'hotspring', name: 'Heiße Quelle', likes: 'rock', mult: 3, build: uniqueHotSpring, pad: 0.42, padFall: 0.36, rel: 0.75, paint: { r: 0.5, color: '#5f5b55', det: [0, 1, 0, 0] } },
     { id: 'dalahorse', name: 'Dalapferd', likes: 'meadow', mult: 2, build: uniqueDalaHorse },
-  ],
+  ].map(withRim),
   ambient: summerAir,
   // Himmel/Licht: heller Sommertag
   sky: { top: '#3f7fd0', mid: '#86b6ea', horizon: '#d9ebf7', fog: '#bcd6ee', sun: '#fff0d0', fill: '#a9c6f0', rim: '#fff4e0', clouds: '#ffffff' },
