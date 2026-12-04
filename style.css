@@ -277,6 +277,8 @@ h3.sec .count { margin-left: auto; font-family: var(--f-ui); font-size: 1rem; co
 .mode[aria-checked="true"] .micon { background: linear-gradient(180deg, var(--gold-300), var(--amber-600)); color: var(--gold-ink); }
 .mode .savechip { position: absolute; top: var(--s2); right: var(--s2); color: var(--ok); }
 .actions { display: grid; gap: var(--s2); }
+.games-link { margin-top: var(--s3); opacity: 0.85; }
+.games-link:hover, .games-link:focus-visible { opacity: 1; }
 .actions .btn.primary { min-height: 3.75rem; font-size: 1.25rem; }
 
 /* Sammlung */

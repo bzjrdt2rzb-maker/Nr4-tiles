@@ -4,6 +4,8 @@ import { settings, onSettings, ACTIONS, DEFAULT_KEYS, keyLabel } from './setting
 import { ic, gi, ti, glyphMarkup } from './icons.js';
 import { sfx } from './audio.js';
 
+// Spielesammlung mit Links zu allen Spielen (Repo Nr5-spielesammlung)
+const GAMES_URL = 'https://bzjrdt2rzb-maker.github.io/Nr5-spielesammlung/';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -59,6 +61,7 @@ export function createMenu(ctx) {
         ${modeCard('score', 'trophy', t('highscore'), t('highscoreDesc') + `<br>${gi('crown', 'tiny')} ${t('recordIs', { n: best })}`)}
       </div>
       <div class="actions">${primary}${secondary}</div>
+      <button class="btn secondary small wide games-link" data-act="games" type="button">${ic('gamepad')}<span>${t('allGames')}</span></button>
     </section>`;
   }
 
