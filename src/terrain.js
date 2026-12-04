@@ -114,6 +114,7 @@ function triDist(px, pz, t) {
 //   detOf(type)             -> Oberflächen-Anteile [Gras, Fels, Sand, Schnee] für den Detail-Shader
 export function createTerrain(env) {
   const { land, water: waterLevel, waterType, rockType } = env;
+  const RS = env.rockScale || 1;  // Länder mit flachem Gebirge (z. B. Dünen) skalieren die Höhe
   // Stufe: N = Unterteilung je Keil (Ringe von der Mitte zum Rand); realWater = Seegrund + eigene Wasserfläche
   let N = 8, realWater = false;
   const BED = 0.1;          // so tief liegt der Seegrund unter der Wasserfläche (nur mit realWater)
@@ -285,7 +286,7 @@ export function createTerrain(env) {
     e += 0.22 * (vnoise(x * 2.3, z * 2.3) - 0.5) * smooth(0.12, 0.6, d);
     // feinere Stufen: Grate und Rinnen (das feinere Netz kann sie darstellen)
     if (realWater) e += ((ridge(x * 1.6 + 1.3, z * 1.6 - 0.7) - 0.42) * 0.42 + (ridge(x * 3.1 - 2.1, z * 3.1 + 0.4) - 0.42) * (N > 12 ? 0.1 : 0.05)) * smooth(0.12, 0.7, d) * (0.45 + 0.55 * Math.min(1, e / hm)) * (1 + 0.6 * g);
-    return Math.max(0, e);
+    return Math.max(0, e * RS);
   }
 
   // Höhe an einem Weltpunkt. home = [q, r] des Feldes, aus dessen Sicht gerechnet wird (nur für den Zwischenspeicher).

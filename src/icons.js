@@ -404,6 +404,69 @@ export const GLYPHS = {
     { d: 'M12 2.4a3.8 3.8 0 0 1 3.4 2 3 3 0 0 1 1.2 5.2 2.4 2.4 0 0 1-2.4 1.8H12Z', tone: 'dark' },
     { d: 'M9 6.2c.4-1 1.2-1.6 2.2-1.8', tone: 'hi', w: 1 },
   ],
+  // Marokkanische Laterne: Kuppel mit Spitze, Glaskörper mit Gitter, Fuß
+  lantern: [
+    { d: 'M11.4 1.6h1.2v2.6h-1.2z', tone: 'shade' },
+    { d: 'M7.6 8.2C8 5.6 9.8 4 12 4s4 1.6 4.4 4.2Z', tone: 'base' },
+    { d: 'M12 4c2.2 0 4 1.6 4.4 4.2H12Z', tone: 'dark' },
+    { d: 'M7 8.2h10l-1.2 9.4H8.2Z', tone: 'glow' },
+    { d: 'M9.8 8.4 9.4 17.4M12 8.4v9M14.2 8.4l.4 9M7.6 12.6h8.8', tone: 'dark', w: 0.9 },
+    { d: 'M8.2 17.6h7.6l-1.4 2.4H9.6Z', tone: 'base' },
+    { d: 'M10 20h4v1.8h-4z', tone: 'dark' },
+  ],
+  // Massai-Schild: Oval mit Mittelgrat und Mustern, Speer dahinter
+  shield: [
+    { d: 'M18.6 1.6 5.4 22.4', tone: 'shade', w: 1.2 },
+    { d: 'M18.2 1.4l1.4-.6-.2 1.6-1 1Z', tone: 'light' },
+    { d: 'M12 2.6c3.6 0 6 4.2 6 9.4s-2.4 9.4-6 9.4-6-4.2-6-9.4 2.4-9.4 6-9.4Z', tone: 'base' },
+    { d: 'M12 2.6c3.6 0 6 4.2 6 9.4s-2.4 9.4-6 9.4Z', tone: 'dark' },
+    { d: 'M11 3.4h2v17.2h-2z', tone: 'light' },
+    { d: 'M7.6 8.6c1.4 1 2.6 1.2 3.4 1M16.4 8.6c-1.4 1-2.6 1.2-3.4 1M7.6 15.4c1.4-1 2.6-1.2 3.4-1M16.4 15.4c-1.4-1-2.6-1.2-3.4-1', tone: 'light', w: 1.1 },
+  ],
+  // Teeblatt: zwei Blätter mit Knospe an einem Zweig
+  tealeaf: [
+    { d: 'M12 22v-9', tone: 'shade', w: 1.4 },
+    { d: 'M12 14C8.8 14 5 11.6 4 7.4c3.6-.6 7.4 1.4 8 6.6Z', tone: 'base' },
+    { d: 'M12 12c.6-4.6 4-7.6 8-7.4-.4 4.4-3.8 7.6-8 7.4Z', tone: 'dark' },
+    { d: 'M12 9.6c-1-2-.8-4.8.8-7 1.2 2.2 1 5-.8 7Z', tone: 'light' },
+    { d: 'M5.6 8.4C8 9.6 10.2 11.4 12 14M19 5.6c-2.6 1.6-5 3.8-7 6.4', tone: 'shade', w: 0.8 },
+  ],
+  // Lotusblüte auf dem Wasser
+  lotus: [
+    { d: 'M3 18.4c2.8 1.6 15.2 1.6 18 0-2.4 2.6-15.6 2.6-18 0Z', tone: 'dark' },
+    { d: 'M12 17.6C9.6 15.6 3.4 14.4 2.6 10.4c3.6-.4 7.2 2 9.4 7.2Z', tone: 'base' },
+    { d: 'M12 17.6c2.4-2 8.6-3.2 9.4-7.2-3.6-.4-7.2 2-9.4 7.2Z', tone: 'base' },
+    { d: 'M12 17.6c-2.6-2-4.4-5.6-3.4-9.6 2 1 3.4 4.6 3.4 9.6Z', tone: 'light' },
+    { d: 'M12 17.6c2.6-2 4.4-5.6 3.4-9.6-2 1-3.4 4.6-3.4 9.6Z', tone: 'light' },
+    { d: 'M12 17.6c-1.8-3-1.8-8.2 0-12.6 1.8 4.4 1.8 9.6 0 12.6Z', tone: 'hi' },
+    { d: 'M12 8v8', tone: 'shade', w: 0.7 },
+  ],
+  // Zwiebelkuppel auf einem Bau mit Torbogen
+  dome: [
+    { d: 'M4 21V13h16v8Z', tone: 'base' },
+    { d: 'M9.6 21v-3.4a2.4 2.4 0 0 1 4.8 0V21Z', tone: 'shade' },
+    { d: 'M5.6 13c0-3.6 2.8-5.6 4.8-7 .6-.4 1-1.2 1.6-2.4.6 1.2 1 2 1.6 2.4 2 1.4 4.8 3.4 4.8 7Z', tone: 'light' },
+    { d: 'M12 13c0-3.6 1-5.6 1.6-7 2 1.4 4.8 3.4 4.8 7Z', tone: 'dark' },
+    { d: 'M12 3.6V1.6', tone: 'glow', w: 1.2 },
+    { d: 'M3.4 13h17.2M3.4 21h17.2', tone: 'shade', w: 0.9 },
+  ],
+  // Pagode mit drei geschwungenen Dächern
+  pagoda: [
+    { d: 'M9.4 21v-4h5.2v4ZM10 15.4v-3.2h4v3.2ZM10.6 10.6V8h2.8v2.6Z', tone: 'base' },
+    { d: 'M3.6 17.4c2.6-.4 4.8-1.2 6-2.4h4.8c1.2 1.2 3.4 2 6 2.4Z', tone: 'dark' },
+    { d: 'M5.4 12.6c2.2-.4 3.8-1 4.8-2h3.6c1 1 2.6 1.6 4.8 2Z', tone: 'light' },
+    { d: 'M7 8.2c1.8-.4 3-1.2 4-2.6h2c1 1.4 2.2 2.2 4 2.6Z', tone: 'dark' },
+    { d: 'M12 5.6V2', tone: 'glow', w: 1.2 },
+    { d: 'M3.4 21h17.2', tone: 'shade', w: 0.9 },
+  ],
+  // Lama im Profil mit langem Hals
+  llama: [
+    { d: 'M6 21v-6.4c0-2 1.4-3.2 3.4-3.2h4.4V6.6c0-1.6.6-2.8 1.8-3.4l.4-1.4.8 1.4c1 .2 2 .8 2.4 1.8l-2.2.8V12c.8.6 1.2 1.6 1.2 2.6V21h-1.8v-4.6h-6V21h-1.8v-4.6H8V21Z', tone: 'base' },
+    { d: 'M9.4 11.4h4.4v2.8c-1.6.6-3.6.6-5.6 0 .2-1.6.6-2.8 1.2-2.8Z', tone: 'light' },
+    { d: 'M14 11.6c-2.2 1-5.6 1-7.6 0', tone: 'shade', w: 0.8 },
+    { d: 'M17 4.6h.01', tone: 'shade', w: 1.4 },
+    { d: 'M10 16.4h4.4', tone: 'dark', w: 1.6 },
+  ],
   // Welle mit Gischtkrone über ruhigem Wasser
   wave: [
     { d: 'M2 13.6c2.4-4.6 7.4-6.4 11-3.4 1.6 1.4 1.6 3.6-.2 4.2-1.4.4-2.2-.8-1.6-1.8 1.8.2 1.4-1.8-.6-1.8-2.6 0-4.4 2.4-5 5.2 3.4.6 7.6.6 11.6-.4 2.2-.6 4-1.6 5.8-2.8V21H2Z', tone: 'base' },

@@ -256,7 +256,7 @@ function terrainEnv(cellAt, supFrameOf, world = false) {
       return t !== waterT() && t !== rockT() && !(T.urbanTypes || ['village']).includes(t);
     },
     info: typeInfo,
-    land: LAND_H, water: heightOf(waterT()), waterType: waterT(), rockType: rockT(),
+    land: LAND_H, water: heightOf(waterT()), waterType: waterT(), rockType: rockT(), rockScale: T.rockScale || 1,
     affinity: T.affinity || null,
     relief: Object.fromEntries(Object.entries(T.relief || {}).map(([k, v]) => [k, gradeColor(v)])), shore: gradeColor(T.shore || '#bcae8c'),
     detOf,
