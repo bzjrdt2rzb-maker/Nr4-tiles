@@ -3,8 +3,9 @@
 // Kultur aus dem ganzen Mittelmeerraum: Trulli, Windmühlen, weiße Kapellen mit blauen Kuppeln,
 // Tempelruinen, Aquädukt, Amphitheater, Ölmühle, Fischerhafen.
 import * as THREE from 'three';
-import { pick, inHex, loc, segment, mountain, geoDetail } from '../geo.js';
+import { pick, inHex, loc, segment, geoDetail } from '../geo.js';
 import { edgeAngle } from '../hex.js';
+import { gh, footing, boulders, windowAt, adaptiveRim } from './kit.js';
 
 const WHITE = '#f6f3ec';
 const TERRA = ['#b5562f', '#c0643a', '#a84f2c', '#b8603e'];
@@ -1056,119 +1057,182 @@ function buildSeaArch(b, pts, rng) {
 }
 
 // --- Kalkfels ---
-const LIME = '#c9bda5', LIME_CAP = '#e4dccb';
-function buildCliffMonastery(b, pts, rng) {
-  const top = pts[0].top;
-  // hohe Felssäule in der Mitte, oben das Kloster
-  b.add('rock', '#cbbfa8', 0, top + 0.35, 0, 1.3, 0.8, 1.1, 0.3);
-  b.add('rock', '#c2b59c', 0, top + 0.92, 0, 1.0, 0.8, 0.86, 1.4);
-  b.add('rock', '#cbbfa8', 0, top + 1.42, 0, 0.84, 0.66, 0.74, 2.2);
-  const y = top + 1.66;
-  b.add('cyl8', '#c2b59c', 0, y - 0.08, 0, 0.78, 0.1, 0.7);
-  const ry = rng() * 6;
-  medHouse(b, 0, y, 0, 0.44, 0.26, 0.26, ry, rng, { body: '#d8c4a0', roof: '#b5562f', shutter: '#6b4a33', flat: false });
-  const k = loc(0, 0, ry, 0.24, -0.12);
-  b.add('box', '#d8c4a0', k.x, y, k.z, 0.2, 0.2, 0.2, ry);
-  b.add('cyl8', '#d8c4a0', k.x, y + 0.2, k.z, 0.14, 0.06, 0.14);
-  b.add('sphere', '#b5562f', k.x, y + 0.27, k.z, 0.16, 0.12, 0.16);
-  const tw = loc(0, 0, ry, -0.26, 0.1);
-  b.add('box', '#d8c4a0', tw.x, y, tw.z, 0.1, 0.34, 0.1, ry);
-  b.add('cone4', '#b5562f', tw.x, y + 0.34, tw.z, 0.15, 0.1, 0.15, ry + Math.PI / 4);
-  // Seilwinde mit Korb
-  const r = loc(0, 0, ry, 0.42, 0.3);
-  rod(b, '#3b3330', r.x * 0.9, y - 0.02, r.z * 0.9, r.x * 1.6, top + 0.02, r.z * 1.6, 0.01);
-  b.add('box', '#8a6244', r.x * 1.3, top + 0.7, r.z * 1.3, 0.08, 0.07, 0.08);
-  // kleinere Felsen auf den anderen Feldern, Pinien unten
-  for (const p of pts) {
-    mountain(b, p.x * 1.08, top, p.z * 1.08, 0.9 + rng() * 0.3, 0.7 + rng() * 0.5, rng() * 6, LIME, LIME_CAP);
-    for (const [x, z] of placeSpread(rng, 2, 0.4, 0.6, (x, z) => Math.hypot(p.x + x, p.z + z) > 0.9)) stonePine(b, p.x + x, top, p.z + z, 0.6, rng);
+const xyz = (p, y) => [p.x, y, p.z];
+const GRAVEL = { color: '#b8a888', det: [0, 0.4, 0.3, 0] };
+// Treppenweg vom Fuß zum Kloster: in Kehren den Hang hinauf
+function monkPath(pts) {
+  const from = pts[1], to = pts[0], dx = to.x - from.x, dz = to.z - from.z, L = Math.hypot(dx, dz), path = [];
+  for (let i = 0; i <= 10; i++) { const t = i / 10 * 0.8, w = Math.sin(t * Math.PI * 2.5) * 0.22; path.push([from.x + dx * t - dz / L * w, from.z + dz * t + dx / L * w]); }
+  return path;
+}
+const pathPads = (path, r, paint) => path.slice(1).map(([x, z], i) => ({ ax: path[i][0], az: path[i][1], bx: x, bz: z, r, fall: 0.05, flat: false, paint: paint.color, det: paint.det }));
+function buildCliffMonastery(b, pts, rng, ctx) {
+  const o = pts[0], other = pts[1];
+  // Kloster auf dem Gipfelplateau (siehe PADS), Treppenweg vom Tal herauf
+  const ry = -Math.atan2(o.z - other.z, o.x - other.x) + 0.4;
+  const y = footing(b, ctx, o.x, o.z, 0.7, 0.56, ry, '#a99c84');
+  // Umfassungsmauer bis an die Kante
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2, a2 = ((i + 1) / 14) * Math.PI * 2;
+    const p1 = { x: o.x + Math.cos(a) * 0.42, z: o.z + Math.sin(a) * 0.36 }, p2 = { x: o.x + Math.cos(a2) * 0.42, z: o.z + Math.sin(a2) * 0.36 };
+    const g = Math.min(gh(ctx, p1.x, p1.z), gh(ctx, p2.x, p2.z));
+    if (i === 3) continue;
+    b.add('box', '#d6c6a6', (p1.x + p2.x) / 2, g - 0.04, (p1.z + p2.z) / 2, Math.hypot(p2.x - p1.x, p2.z - p1.z) + 0.02, y - g + 0.12, 0.04, -Math.atan2(p2.z - p1.z, p2.x - p1.x));
   }
+  // Hauptbau, Kirche mit Kuppel, Glockenturm
+  medHouse(b, ...xyz(loc(o.x, o.z, ry, -0.1, 0.06), y), 0.36, 0.22, 0.24, ry, rng, { body: '#dcc9a6', roof: '#a84f2c', shutter: '#6b4a33', flat: false });
+  medHouse(b, ...xyz(loc(o.x, o.z, ry, 0.2, 0.14), y), 0.2, 0.18, 0.16, ry + Math.PI / 2, rng, { body: '#e3d2b0', roof: '#b5562f', shutter: '#6b4a33', flat: false });
+  const k = loc(o.x, o.z, ry, 0.12, -0.16);
+  b.add('box', '#e8dcc2', k.x, y, k.z, 0.24, 0.2, 0.2, ry);
+  b.add('cyl16', '#e8dcc2', k.x, y + 0.2, k.z, 0.15, 0.06, 0.15);
+  b.add('dome', '#a84f2c', k.x, y + 0.26, k.z, 0.15, 0.13, 0.15);
+  b.add('box', '#c9b48a', k.x, y + 0.38, k.z, 0.012, 0.07, 0.012);
+  b.add('box', '#c9b48a', k.x, y + 0.42, k.z, 0.04, 0.012, 0.012, ry);
+  for (const lx of [-0.06, 0.06]) { const p = loc(k.x, k.z, ry, lx, -0.101); windowAt(b, p.x, y + 0.08, p.z, ry, 0.035, 0.07, '#e8dcc2', '#3a3430'); }
+  const tw = loc(o.x, o.z, ry, -0.3, -0.12);
+  b.add('box', '#dcc9a6', tw.x, y, tw.z, 0.11, 0.42, 0.11, ry);
+  b.add('box', '#3a3430', tw.x, y + 0.31, tw.z, 0.06, 0.07, 0.115, ry);
+  b.add('sphere', '#b88a3a', tw.x, y + 0.33, tw.z, 0.035);
+  b.add('cone4', '#a84f2c', tw.x, y + 0.42, tw.z, 0.15, 0.1, 0.15, ry + Math.PI / 4);
+  // Klostergarten mit Zypressen
+  for (const [lx, lz] of [[-0.3, 0.2], [0.3, -0.05]]) { const p = loc(o.x, o.z, ry, lx, lz); cypress(b, p.x, y, p.z, 0.45, rng); }
+  // Seilwinde: Ausleger über der Kante, Korb auf halber Höhe
+  const dir = Math.atan2(other.z - o.z, other.x - o.x) + 0.9;
+  const e1 = { x: o.x + Math.cos(dir) * 0.42, z: o.z + Math.sin(dir) * 0.42 }, e2 = { x: o.x + Math.cos(dir) * 0.6, z: o.z + Math.sin(dir) * 0.6 };
+  b.add('box', '#6b4a33', e1.x, y, e1.z, 0.14, 0.14, 0.12, -dir);
+  b.add('roof', '#a84f2c', e1.x, y + 0.14, e1.z, 0.16, 0.06, 0.14, -dir);
+  rod(b, '#5a4330', e1.x, y + 0.12, e1.z, e2.x, y + 0.16, e2.z, 0.02);
+  const g2 = gh(ctx, e2.x, e2.z);
+  rod(b, '#3b3330', e2.x, y + 0.16, e2.z, e2.x, g2 + 0.02, e2.z, 0.006);
+  b.add('box', '#8a6244', e2.x, (y + g2) / 2, e2.z, 0.07, 0.06, 0.07, -dir);
+  // Treppenweg (ins Gelände gemalt), Pinien und Felsen am Fuß
+  const path = monkPath(pts);
+  for (const p of pts.slice(1)) {
+    boulders(b, ctx, rng, p.x, p.z, 0.6, 5, ['#b3a68e', '#a3977f', '#c0b49e'], 0.2, path.map(([x, z]) => [x, z, 0.1]));
+    for (const [x, z] of placeSpread(rng, 3, 0.4, 0.62, (x, z) => path.every(([px, pz]) => Math.hypot(p.x + x - px, p.z + z - pz) > 0.14))) stonePine(b, p.x + x, gh(ctx, p.x + x, p.z + z), p.z + z, 0.5 + rng() * 0.15, rng);
+  }
+  { const p = path[1]; const g = gh(ctx, p[0], p[1]); person(b, p[0], g, p[1], rng, 0.6, '#3a3430'); }
 }
 
-function buildTemple(b, pts, rng) {
-  const top = pts[0].top;
+function buildTemple(b, pts, rng, ctx) {
   const { ry } = lineAxis(pts);
   const m = pts[1];
-  // Stufenunterbau, Säulenhalle, Gebälk, Giebel – ein paar Säulen sind gestürzt
-  for (let i = 0; i < 3; i++) b.add('box', i ? '#e3dccb' : '#d8cdb5', m.x, top + i * 0.06, m.z, 1.22 - i * 0.08, 0.06, 0.78 - i * 0.08, ry);
-  const y = top + 0.18, H = 0.5, W = 0.94, D = 0.5;
-  const col = (lx, lz) => { const q = loc(m.x, m.z, ry, lx, lz); b.add('cyl8', '#eeeae2', q.x, y, q.z, 0.075, H, 0.075); b.add('box', '#e3dccb', q.x, y + H - 0.02, q.z, 0.1, 0.03, 0.1, ry); };
+  // Stufenunterbau (Krepis) auf der Akropolis, am Hang mit Mauerwerk unterfangen
+  const top = footing(b, ctx, m.x, m.z, 1.26, 0.82, ry, '#b3a68e');
+  for (let i = 0; i < 3; i++) b.add('box', i ? '#e3dccb' : '#d8cdb5', m.x, top + i * 0.05, m.z, 1.22 - i * 0.07, 0.05, 0.78 - i * 0.07, ry);
+  const y = top + 0.15, H = 0.5, W = 0.96, D = 0.52;
+  const col = (lx, lz, h = H) => {
+    const q = loc(m.x, m.z, ry, lx, lz);
+    b.add('cyl16', '#ece7dc', q.x, y, q.z, 0.08, h, 0.08);
+    for (let f = 0; f < 4; f++) b.add('cyl16', '#d9d2c2', q.x, y + h * (f + 0.5) / 4.3, q.z, 0.084, 0.008, 0.084);   // Trommelfugen
+    if (h === H) { b.add('cyl16', '#e3dccb', q.x, y + h - 0.035, q.z, 0.1, 0.02, 0.1); b.add('box', '#e3dccb', q.x, y + h - 0.015, q.z, 0.11, 0.025, 0.11, ry); }
+  };
   const fallen = [];
   for (let i = 0; i < 6; i++) for (const lz of [-D / 2, D / 2]) {
     const lx = -W / 2 + (i * W) / 5;
     if (lz > 0 && (i === 1 || i === 4)) { fallen.push(lx); continue; }
-    col(lx, lz);
+    col(lx, lz, lz > 0 && i === 2 ? 0.26 : H);
   }
   for (const lx of [-W / 2, W / 2]) col(lx, 0);
-  b.add('box', '#e3dccb', m.x, y + H, m.z, W + 0.1, 0.07, D + 0.1, ry);
-  b.add('box', '#d8cdb5', m.x, y + H + 0.07, m.z, W + 0.1, 0.05, D + 0.1, ry);
-  b.add('roof', '#e3dccb', m.x, y + H + 0.12, m.z, D + 0.12, 0.14, W + 0.12, ry + Math.PI / 2);
-  // Trommeln gestürzter Säulen, Blöcke, Olivenbäume, Ziegen
-  for (const lx of fallen) for (let k = 0; k < 2; k++) { const q = loc(m.x, m.z, ry, lx + k * 0.16 - 0.08, D / 2 + 0.3); lying(b, 'cyl8', '#eeeae2', q.x, top + 0.04, q.z, 0.075, 0.14, ry + 0.3 * k); }
+  // Cella-Mauerreste
+  for (const [lx, w] of [[-0.18, 0.3], [0.2, 0.2]]) { const q = loc(m.x, m.z, ry, lx, -0.02); b.add('box', '#d8cdb5', q.x, y, q.z, w, 0.14 + rng() * 0.1, 0.06, ry); }
+  // Gebälk nur noch über der Rückseite, Giebel teilweise erhalten
+  { const q = loc(m.x, m.z, ry, 0, -D / 2); b.add('box', '#e3dccb', q.x, y + H, q.z, W + 0.1, 0.07, 0.12, ry); b.add('box', '#d0c6b2', q.x, y + H + 0.07, q.z, W + 0.1, 0.04, 0.12, ry);
+    for (let i = 0; i < 10; i++) { const t = loc(q.x, q.z, ry, -W / 2 + i * W / 9, -0.061); b.add('box', '#cfc5b0', t.x, y + H + 0.015, t.z, 0.03, 0.04, 0.006, ry); } }
+  { const q = loc(m.x, m.z, ry, -W / 2, 0); b.add('box', '#e3dccb', q.x, y + H, q.z, 0.12, 0.07, D + 0.1, ry); b.add('roof', '#e3dccb', q.x, y + H + 0.07, q.z, 0.12, 0.14, D + 0.12, ry); }
+  // gestürzte Trommeln und Kapitelle vor dem Tempel
+  for (const lx of fallen) for (let k = 0; k < 3; k++) { const q = loc(m.x, m.z, ry, lx + k * 0.13 - 0.12, D / 2 + 0.3 + k * 0.02); lying(b, 'cyl16', '#e6e0d3', q.x, gh(ctx, q.x, q.z) + 0.04, q.z, 0.08, 0.11, ry + 0.25 * k); }
+  // Treppenweg, Olivenbäume, Steinblöcke, Ziegen auf den Nachbarfeldern
   for (const p of [pts[0], pts[2]]) {
-    mountain(b, p.x * 1.15, top, p.z * 1.15, 0.8, 0.45, rng() * 6, LIME, null);
-    for (const [x, z] of placeSpread(rng, 3, 0.34, 0.55)) {
-      if (rng() < 0.6) oliveTree(b, p.x + x, top, p.z + z, 0.75, rng);
-      else b.add('box', '#d8cdb5', p.x + x, top, p.z + z, 0.18, 0.1, 0.12, rng() * 6);
+    for (const [x, z] of placeSpread(rng, 4, 0.3, 0.6, (x, z) => Math.abs((p.x + x - m.x) * Math.sin(ry) + (p.z + z - m.z) * Math.cos(ry)) > 0.12)) {
+      const g = gh(ctx, p.x + x, p.z + z);
+      if (rng() < 0.65) oliveTree(b, p.x + x, g, p.z + z, 0.7, rng);
+      else b.add('boulder', pick(rng, ['#d8cdb5', '#c9bda5']), p.x + x, g + 0.03, p.z + z, 0.18, 0.1, 0.13, rng() * 6);
     }
-    goat(b, p.x * 0.7, top, p.z * 0.7 + 0.2, rng() * 6, 1);
+    const gp = { x: p.x * 0.75 + 0.15, z: p.z * 0.75 + 0.2 };
+    goat(b, gp.x, gh(ctx, gp.x, gp.z), gp.z, rng() * 6, 1);
   }
-  for (let i = 0; i < 2; i++) { const q = loc(m.x, m.z, ry, -0.3 + i * 0.5, -0.48); person(b, q.x, top, q.z, rng, 0.7); }
+  for (let i = 0; i < 2; i++) { const q = loc(m.x, m.z, ry, -0.3 + i * 0.5, -0.56); person(b, q.x, gh(ctx, q.x, q.z), q.z, rng, 0.7); }
 }
 
-function buildFortress(b, pts, rng) {
-  const top = pts[0].top, stone = '#c9b28a', dark = '#b29b74';
-  for (const p of pts) for (let i = 0; i < 3; i++) { const [x, z] = inHex(rng, 0.55); b.add('rock', pick(rng, [LIME, '#bcb09a']), p.x + x, top + 0.05, p.z + z, 0.3, 0.2, 0.28, rng() * 6); }
+function buildFortress(b, pts, rng, ctx) {
+  const stone = '#c2ab83', dark = '#a8916b';
+  // Kurtinen: Mauerstücke folgen dem Gelände, Zinnen obenauf
   for (const [a, c] of adjacentPairs(pts)) {
-    segment(b, a.x, a.z, c.x, c.z, top, 0.22, 0.5, stone);
-    const L = Math.hypot(c.x - a.x, c.z - a.z), n = Math.round(L / 0.2);
-    for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; b.add('box', dark, a.x + (c.x - a.x) * t, top + 0.5, a.z + (c.z - a.z) * t, 0.1, 0.08, 0.24, -Math.atan2(c.z - a.z, c.x - a.x)); }
-  }
-  // eckige Türme mit Zinnen, Bergfried mit Flagge
-  for (const p of pts) {
-    b.add('box', stone, p.x, top, p.z, 0.44, 0.8, 0.44, 0.3);
-    for (let i = 0; i < 8; i++) {
-      const a = 0.3 + (i / 8) * Math.PI * 2;
-      const r = i % 2 ? 0.2 : 0.26;
-      b.add('box', dark, p.x + Math.cos(a) * r, top + 0.8, p.z + Math.sin(a) * r, 0.09, 0.08, 0.09, -a);
+    const L = Math.hypot(c.x - a.x, c.z - a.z), n = Math.round(L / 0.16), ang = -Math.atan2(c.z - a.z, c.x - a.x);
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, x = a.x + (c.x - a.x) * t, z = a.z + (c.z - a.z) * t;
+      const g = Math.min(gh(ctx, x, z), gh(ctx, a.x + (c.x - a.x) * (i / n), a.z + (c.z - a.z) * (i / n)));
+      b.add('box', i % 3 ? stone : '#bba37a', x, g - 0.05, z, L / n + 0.01, 0.5, 0.16, ang);
+      b.add('box', dark, x, g + 0.45, z, L / n * 0.5, 0.07, 0.17, ang);
+      b.add('box', '#9e8862', x, g + 0.42, z, L / n + 0.01, 0.03, 0.2, ang);
     }
-    b.add('box', '#3a3430', p.x + 0.1, top + 0.45, p.z + 0.2, 0.06, 0.12, 0.05, 0.3);
   }
-  b.add('box', stone, 0, top, 0, 0.6, 1.2, 0.6, 0.3);
-  b.add('box', dark, 0, top + 1.2, 0, 0.66, 0.08, 0.66, 0.3);
-  b.add('cyl6', '#5a5f6a', 0, top + 1.28, 0, 0.025, 0.45, 0.025);
-  b.add('box', '#d94a4a', 0.12, top + 1.6, 0, 0.22, 0.13, 0.012);
-  for (let i = 0; i < 4; i++) { const w = loc(0, 0, 0.3, -0.14 + (i % 2) * 0.28, 0.305); b.add('box', '#ffd45e', w.x, top + 0.5 + Math.floor(i / 2) * 0.36, w.z, 0.08, 0.12, 0.02, 0.3); }
-  for (const p of pts) { const q = { x: p.x * 1.45, z: p.z * 1.45 }; agave(b, q.x, top, q.z, 1, rng); }
+  // runde Ecktürme mit Wehrgang
+  for (const p of pts) {
+    const g = footing(b, ctx, p.x, p.z, 0.42, 0.42, 0, '#a8916b');
+    b.add('cyl16', stone, p.x, g - 0.02, p.z, 0.4, 0.14, 0.4);
+    b.add('cyl16', stone, p.x, g + 0.12, p.z, 0.34, 0.62, 0.34);
+    b.add('cyl16', dark, p.x, g + 0.72, p.z, 0.4, 0.05, 0.4);
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; b.add('box', stone, p.x + Math.cos(a) * 0.18, g + 0.77, p.z + Math.sin(a) * 0.18, 0.06, 0.07, 0.05, -a); }
+    for (let i = 0; i < 3; i++) { const a = rng() * 6; b.add('box', '#2f2a26', p.x + Math.cos(a) * 0.172, g + 0.3 + i * 0.13, p.z + Math.sin(a) * 0.172, 0.02, 0.07, 0.03, -a); }
+  }
+  // Bergfried mit Fenstern und Fahne, kleiner Hof mit Brunnen
+  const kg = footing(b, ctx, 0, 0, 0.56, 0.56, 0.3, '#a8916b');
+  b.add('box', stone, 0, kg, 0, 0.54, 1.1, 0.54, 0.3);
+  b.add('box', dark, 0, kg + 1.1, 0, 0.62, 0.06, 0.62, 0.3);
+  for (let i = 0; i < 12; i++) { const s = (i % 3) - 1, side = Math.floor(i / 3); const q = loc(0, 0, 0.3 + side * Math.PI / 2, s * 0.2, 0.29); b.add('box', stone, q.x, kg + 1.16, q.z, 0.08, 0.08, 0.04, 0.3 + side * Math.PI / 2); }
+  b.add('cyl6', '#5a5f6a', 0, kg + 1.16, 0, 0.022, 0.42, 0.022);
+  b.add('box', '#c94040', 0.11, kg + 1.45, 0, 0.2, 0.12, 0.01);
+  for (let i = 0; i < 4; i++) { const w = loc(0, 0, 0.3, -0.12 + (i % 2) * 0.24, 0.272); windowAt(b, w.x, kg + 0.45 + Math.floor(i / 2) * 0.3, w.z, 0.3, 0.05, 0.09, stone, i % 3 ? '#3a3430' : '#ffd45e'); }
+  { const d = loc(0, 0, 0.3, 0, 0.272); b.add('box', '#4a3628', d.x, kg, d.z, 0.1, 0.16, 0.015, 0.3); }
+  // Hang: Agaven, Opuntien, Schuttsteine außen
+  for (const p of pts) {
+    const q = { x: p.x * 1.4, z: p.z * 1.4 };
+    agave(b, q.x, gh(ctx, q.x, q.z), q.z, 1, rng);
+    boulders(b, ctx, rng, p.x * 1.25, p.z * 1.25, 0.25, 2, ['#b3a68e', '#a3977f'], 0.15);
+  }
 }
 
-function buildQuarry(b, pts, rng) {
-  const top = pts[0].top, m = pts[1];
+function buildQuarry(b, pts, rng, ctx) {
+  const m = pts[1];
   const ry = -Math.atan2(m.z - (pts[0].z + pts[2].z) / 2, m.x - (pts[0].x + pts[2].x) / 2);
   const L = (lx, lz) => loc(m.x, m.z, ry, lx, lz);
-  // Marmorwand in Stufen
-  mountain(b, L(0.42, 0).x, top, L(0.42, 0).z, 1.5, 1.45, ry, '#9d978c', '#b3ada3');
-  b.add('rock', '#8f897e', L(0.55, 0.42).x, top + 0.2, L(0.55, 0.42).z, 0.6, 0.5, 0.5, ry);
-  b.add('rock', '#8f897e', L(0.5, -0.45).x, top + 0.2, L(0.5, -0.45).z, 0.55, 0.45, 0.5, ry + 1);
+  const base = gh(ctx, m.x, m.z);
+  // Abbauwand: weiße Marmorstufen ins Gelände geschnitten (Sohle eingeebnet, siehe PADS)
   for (let i = 0; i < 5; i++) {
-    const q = L(-0.2 + i * 0.12, 0);
-    b.add('box', i % 2 ? '#f4f1ea' : '#e6e2da', q.x, top, q.z, 0.14, 0.1 + i * 0.2, 0.86 - i * 0.1, ry);
+    const q = L(0.08 + i * 0.12, 0), w = 0.9 - i * 0.08;
+    b.add('box', i % 2 ? '#efebe3' : '#e2ddd3', q.x, base - 0.02, q.z, 0.13, 0.1 + i * 0.16, w, ry);
+    // Sägespuren auf den Stufen
+    for (let s = 0; s < 3; s++) { const r = L(0.02 + i * 0.12, -w / 2 + (s + 1) * w / 4); b.add('box', '#cfc9bd', r.x, base + 0.08 + i * 0.16, r.z, 0.006, 0.006, 0.12, ry); }
   }
-  // Blöcke, Kran, Lastwagen, Arbeiter
+  // Blöcke beim Abbau: angeschnitten und abgekeilt
+  for (let i = 0; i < 3; i++) { const q = L(0.02 + i * 0.12, -0.25 + i * 0.22); b.add('box', '#f4f1ea', q.x, base + 0.08 + i * 0.16, q.z, 0.1, 0.1, 0.16, ry); }
+  // Sohle: Blöcke, Bruchstücke, Kran, Lastwagen, Arbeiter
   for (const p of [pts[0], pts[2]]) {
-    for (let i = 0; i < 5; i++) { const [x, z] = inHex(rng, 0.55); b.add('box', pick(rng, ['#eeeae2', '#e6e2da', '#f4f1ea']), p.x + x, top, p.z + z, 0.2 + rng() * 0.1, 0.14 + rng() * 0.08, 0.16, rng() * 6); }
+    for (let i = 0; i < 5; i++) {
+      const [x, z] = inHex(rng, 0.5), g = gh(ctx, p.x + x, p.z + z);
+      const w = 0.16 + rng() * 0.1, h = 0.12 + rng() * 0.08, r = rng() * 6;
+      b.add('box', pick(rng, ['#eeeae2', '#e6e2da', '#f4f1ea']), p.x + x, g, p.z + z, w, h, 0.15, r);
+      if (rng() < 0.4) b.add('box', '#e8e4dc', p.x + x, g + h, p.z + z, w * 0.8, h * 0.8, 0.13, r + 0.1);
+    }
+    boulders(b, ctx, rng, p.x, p.z, 0.6, 5, ['#e2ddd3', '#d4cfc4', '#c8c2b6'], 0.1);
   }
-  const cr = L(-0.55, 0.4);
-  rod(b, '#6b4a33', cr.x, top, cr.z, cr.x, top + 0.9, cr.z, 0.05);
-  const tip = L(-0.1, 0.2);
-  rod(b, '#6b4a33', cr.x, top + 0.75, cr.z, tip.x, top + 0.95, tip.z, 0.035);
-  rod(b, '#3b3330', tip.x, top + 0.95, tip.z, tip.x, top + 0.45, tip.z, 0.008);
-  b.add('box', '#eeeae2', tip.x, top + 0.32, tip.z, 0.16, 0.12, 0.14, ry);
-  const tr = pts[0];
-  b.add('box', '#d9a441', tr.x, top + 0.05, tr.z, 0.36, 0.14, 0.18, ry);
-  b.add('box', '#d9a441', tr.x + 0.12, top + 0.05, tr.z, 0.12, 0.22, 0.18, ry);
-  for (const s of [-1, 1]) for (const t of [-0.1, 0.12]) { const q = loc(tr.x, tr.z, ry, t, s * 0.1); lying(b, 'cyl8', '#2b2f3a', q.x, top + 0.05, q.z, 0.1, 0.03, ry + Math.PI / 2); }
-  for (let i = 0; i < 3; i++) { const q = L(-0.4 + rng() * 0.3, -0.4 + rng() * 0.3); person(b, q.x, top, q.z, rng, 0.75, '#f29a3a'); }
+  const cr = L(-0.42, 0.45), cg = gh(ctx, cr.x, cr.z);
+  b.add('box', '#5a5f6a', cr.x, cg, cr.z, 0.12, 0.05, 0.12, ry);
+  rod(b, '#d9a441', cr.x, cg + 0.05, cr.z, cr.x, cg + 0.95, cr.z, 0.045, 'box');
+  const tip = L(0.05, 0.1);
+  rod(b, '#d9a441', cr.x, cg + 0.88, cr.z, tip.x, cg + 0.95, tip.z, 0.035, 'box');
+  rod(b, '#d9a441', cr.x, cg + 0.95, cr.z, cr.x * 2 - tip.x * 0.6, cg + 0.9, cr.z * 2 - tip.z * 0.6, 0.03, 'box');
+  rod(b, '#3b3330', cr.x, cg + 1.02, cr.z, tip.x, cg + 0.96, tip.z, 0.006);
+  rod(b, '#3b3330', tip.x, cg + 0.95, tip.z, tip.x, base + 0.42, tip.z, 0.006);
+  b.add('box', '#eeeae2', tip.x, base + 0.3, tip.z, 0.16, 0.12, 0.14, ry);
+  const tr = pts[0], tg = gh(ctx, tr.x, tr.z);
+  { const c = loc(tr.x, tr.z, ry, 0.13, 0); b.add('box', '#d9a441', c.x, tg + 0.05, c.z, 0.12, 0.17, 0.17, ry); b.add('box', '#9ec3d8', loc(tr.x, tr.z, ry, 0.19, 0).x, tg + 0.14, loc(tr.x, tr.z, ry, 0.19, 0).z, 0.005, 0.06, 0.13, ry); }
+  b.add('box', '#c9922f', tr.x - 0.03, tg + 0.05, tr.z, 0.26, 0.03, 0.18, ry);
+  b.add('box', '#eeeae2', tr.x - 0.05, tg + 0.08, tr.z, 0.16, 0.1, 0.12, ry);
+  for (const s of [-1, 1]) for (const t of [-0.1, 0.13]) { const q = loc(tr.x, tr.z, ry, t, s * 0.09); lying(b, 'cyl16', '#2b2f3a', q.x, tg + 0.04, q.z, 0.08, 0.03, ry + Math.PI / 2); }
+  for (let i = 0; i < 3; i++) { const q = L(-0.3 + rng() * 0.2, -0.4 + rng() * 0.3); person(b, q.x, gh(ctx, q.x, q.z), q.z, rng, 0.7, '#f29a3a'); }
 }
 
 // --- Lavendel ---
@@ -1298,6 +1362,26 @@ const LANDMARKS = [
   L('balloons', 'Heißluftballons', BENT, 'lavender', buildBalloons),
 ];
 
+// Bauplätze im Gelände (lokal zum Mittelpunkt der Speziallandschaft): dort wird eingeebnet
+const PADS = {
+  cliffmonastery: (pts) => [{ x: pts[0].x, z: pts[0].z, r: 0.44, e: 0.95, rel: 1.0, fall: 0.25 }, ...pathPads(monkPath(pts), 0.04, GRAVEL)],
+  temple: (pts) => [{ x: pts[1].x, z: pts[1].z, r: 0.62, e: 0.7, rel: 1.0, fall: 0.35 }],
+  fortress: (pts) => [...pts.map((p) => ({ x: p.x, z: p.z, r: 0.3, rel: 0.85, fall: 0.3 })), { x: 0, z: 0, r: 0.4, rel: 0.9, fall: 0.3 }],
+  quarry: (pts) => [{ x: pts[1].x, z: pts[1].z, r: 0.5, rel: 0.55, fall: 0.25 }, ...[pts[0], pts[2]].map((p) => ({ x: p.x, z: p.z, r: 0.45, rel: 0.5, fall: 0.3, paint: '#d9d3c4', det: [0, 0.3, 0.5, 0] }))],
+};
+for (const d of LANDMARKS) if (PADS[d.id]) d.pads = PADS[d.id];
+
+// Rand einzigartiger Felder: passt sich der Landschaft der Nachbarn an
+const RIM = (b) => ({
+  rock: (x, y, z, rng, s) => b.add('boulder', pick(rng, ['#b3a68e', '#a3977f', '#c0b49e']), x, y + 0.03 * s, z, 0.2 * s, 0.12 * s, 0.17 * s, rng() * 6),
+  olive: (x, y, z, rng, s) => oliveTree(b, x, y, z, 0.5 * s, rng),
+  wheat: (x, y, z, rng, s) => { for (let k = 0; k < 5; k++) b.add('cyl6', pick(rng, ['#c9a548', '#d6b257', '#b8953e']), x + (rng() - 0.5) * 0.12, y, z + (rng() - 0.5) * 0.12, 0.012, 0.16 * s, 0.012); },
+  village: (x, y, z, rng, s) => { b.add('cyl8', '#b5562f', x, y, z, 0.07 * s, 0.1 * s, 0.07 * s); b.add('sphere', pick(rng, ['#c2308a', '#d2453a', '#4f7a35']), x, y + 0.12 * s, z, 0.08 * s, 0.07 * s, 0.08 * s); },
+  sea: (x, y, z, rng, s, g) => { if (g.s < 0.5) b.add('boulder', '#a89c84', x, y + 0.02, z, 0.16 * s, 0.07 * s, 0.13 * s, rng() * 6); },
+  lavender: (x, y, z, rng, s) => { b.add('sphere', pick(rng, LAV), x, y + 0.04 * s, z, 0.13 * s, 0.09 * s, 0.13 * s); b.add('sphere', pick(rng, LAV_TOP), x, y + 0.09 * s, z, 0.09 * s, 0.05 * s, 0.09 * s); },
+});
+const withRim = (u) => ({ ...u, build: (b, rng, top, ctx) => { u.build(b, rng, top, ctx); adaptiveRim(b, ctx, rng, RIM(b)); } });
+
 // ---------- Einzigartige Felder (Belohnungen) ----------
 function uniqueTrullo(b, rng, top) {
   trullo(b, -0.1, top, -0.05, 1.35, rng, 0.4);
@@ -1340,23 +1424,39 @@ function uniqueLighthouse(b, rng, top) {
   gull(b, 0.1, top + 1.0, 0.2, 0.7);
 }
 
-function uniqueChapel(b, rng, top) {
-  for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; b.add('rock', pick(rng, ['#d8cdb5', '#c9bda5']), Math.cos(a) * 0.55, top, Math.sin(a) * 0.5, 0.26, 0.16, 0.24, i); }
+function uniqueChapel(b, rng, top, ctx) {
   const ry = 0.5;
-  b.add('box', WHITE, 0, top, 0, 0.42, 0.32, 0.5, ry);
-  b.add('cyl8', WHITE, 0, top + 0.32, 0, 0.26, 0.08, 0.26);
-  b.add('sphere', BLUE, 0, top + 0.42, 0, 0.28, 0.26, 0.28);
-  b.add('box', '#e8c25a', 0, top + 0.54, 0, 0.015, 0.1, 0.015);
-  b.add('box', '#e8c25a', 0, top + 0.58, 0, 0.05, 0.015, 0.015, ry);
-  const g = loc(0, 0, ry, 0, -0.25);
-  b.add('box', WHITE, g.x, top + 0.32, g.z, 0.22, 0.2, 0.05, ry);
-  b.add('box', '#3a3430', g.x, top + 0.4, g.z, 0.08, 0.08, 0.06, ry);
-  b.add('sphere', '#b88a3a', g.x, top + 0.42, g.z, 0.05);
-  const d = loc(0, 0, ry, 0, 0.256);
-  b.add('box', BLUE, d.x, top, d.z, 0.09, 0.16, 0.012, ry);
-  for (let k = 0; k < 3; k++) { const p = loc(0, 0, ry, 0, 0.32 + k * 0.08); b.add('box', '#e9e2d4', p.x, top, p.z, 0.2, 0.06 - k * 0.02, 0.08, ry); }
-  b.add('sphere', '#c2308a', 0.3, top + 0.12, 0.15, 0.16, 0.18, 0.12, 0.4);
-  agave(b, -0.45, top, 0.35, 0.9, rng);
+  const y = footing(b, ctx, 0, 0, 0.5, 0.6, ry, '#c9bda5');
+  // geweißelter Hof mit Natursteinmauer und Treppe
+  b.add('cyl16', '#e9e2d4', 0, y - 0.02, 0, 0.98, 0.03, 0.9);
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    if (Math.abs(((a - 1.1 + Math.PI) % (2 * Math.PI)) - Math.PI) < 0.25) continue;
+    b.add('box', i % 2 ? '#d8cdb5' : '#cdbf9f', Math.cos(a) * 0.48, y - 0.02, Math.sin(a) * 0.44, 0.17, 0.07, 0.05, -a + Math.PI / 2);
+  }
+  b.add('box', WHITE, 0, y, 0, 0.4, 0.3, 0.5, ry);
+  b.add('box', '#e9e2d4', 0, y + 0.3, 0, 0.42, 0.02, 0.52, ry);
+  b.add('cyl16', WHITE, 0, y + 0.32, 0, 0.24, 0.08, 0.24);
+  b.add('dome', BLUE, 0, y + 0.4, 0, 0.25, 0.22, 0.25);
+  b.add('cyl16', WHITE, 0, y + 0.6, 0, 0.04, 0.04, 0.04);
+  b.add('box', '#e8c25a', 0, y + 0.64, 0, 0.012, 0.09, 0.012);
+  b.add('box', '#e8c25a', 0, y + 0.69, 0, 0.045, 0.012, 0.012, ry);
+  // Glockengiebel mit zwei Glocken
+  const g = loc(0, 0, ry, 0, -0.24);
+  b.add('box', WHITE, g.x, y + 0.3, g.z, 0.26, 0.2, 0.05, ry);
+  b.add('roof', WHITE, g.x, y + 0.5, g.z, 0.26, 0.05, 0.05, ry);
+  for (const lx of [-0.06, 0.06]) { const p = loc(g.x, g.z, ry, lx, 0); b.add('box', '#3a3430', p.x, y + 0.38, p.z, 0.06, 0.08, 0.055, ry); b.add('sphere', '#b88a3a', p.x, y + 0.4, p.z, 0.035); }
+  // Tür, Fenster, Stufen
+  const d = loc(0, 0, ry, 0, 0.251);
+  b.add('box', BLUE, d.x, y, d.z, 0.09, 0.16, 0.012, ry);
+  for (const lz of [-0.1, 0.1]) { const p = loc(0, 0, ry, 0.201, lz); windowAt(b, p.x, y + 0.13, p.z, ry + Math.PI / 2, 0.04, 0.07, WHITE, BLUE); }
+  for (let k = 0; k < 3; k++) { const p = loc(0, 0, ry, 0, 0.3 + k * 0.07); b.add('box', '#e9e2d4', p.x, gh(ctx, p.x, p.z) - 0.02, p.z, 0.2, y - gh(ctx, p.x, p.z) + 0.04 - k * 0.015, 0.07, ry); }
+  // Bougainvillea, Zypresse, Agave, Bank
+  b.add('sphere', '#b8307a', 0.28, y + 0.1, 0.2, 0.18, 0.2, 0.13, 0.4);
+  b.add('sphere', '#d24a90', 0.3, y + 0.2, 0.16, 0.1, 0.1, 0.08);
+  cypress(b, -0.32, y - 0.02, -0.18, 0.5, rng);
+  agave(b, -0.36, y - 0.02, 0.22, 0.8, rng);
+  { const p = loc(0, 0, ry, 0.3, 0.12); b.add('box', '#6b4a33', p.x, y, p.z, 0.04, 0.05, 0.16, ry); }
 }
 
 function uniqueBeehouse(b, rng, top) {
@@ -1366,20 +1466,27 @@ function uniqueBeehouse(b, rng, top) {
   for (let i = 0; i < 10; i++) { const [x, z] = inHex(rng, 0.6); b.add('sphere', '#ffd23a', x, top + 0.2 + rng() * 0.3, z, 0.03); }
 }
 
-function uniqueColumns(b, rng, top) {
-  b.add('box', '#d8cdb5', 0, top, 0, 0.9, 0.05, 0.4, 0.3);
+function uniqueColumns(b, rng, top, ctx) {
+  const ry = 0.3;
+  const y = footing(b, ctx, 0, 0, 0.94, 0.44, ry, '#b3a68e');
+  b.add('box', '#d8cdb5', 0, y, 0, 0.94, 0.05, 0.44, ry);
+  b.add('box', '#e0d6c2', 0, y + 0.05, 0, 0.86, 0.04, 0.36, ry);
   for (let i = 0; i < 4; i++) {
-    const p = loc(0, 0, 0.3, -0.33 + i * 0.22, 0);
-    const h = i === 3 ? 0.3 : 0.72;
-    b.add('cyl8', '#eeeae2', p.x, top + 0.05, p.z, 0.1, h, 0.1);
-    if (i < 3) b.add('box', '#e3dccb', p.x, top + 0.05 + h - 0.02, p.z, 0.14, 0.04, 0.14, 0.3);
+    const p = loc(0, 0, ry, -0.33 + i * 0.22, 0);
+    const h = i === 3 ? 0.28 : 0.7;
+    b.add('cyl16', '#e3dccb', p.x, y + 0.09, p.z, 0.13, 0.03, 0.13);
+    b.add('cyl16', '#ece7dc', p.x, y + 0.12, p.z, 0.095, h, 0.095);
+    for (let f = 1; f < 4; f++) b.add('cyl16', '#d9d2c2', p.x, y + 0.12 + h * f / 4, p.z, 0.098, 0.006, 0.098);
+    if (i < 3) { b.add('cyl16', '#e3dccb', p.x, y + 0.1 + h, p.z, 0.12, 0.025, 0.12); b.add('box', '#e3dccb', p.x, y + 0.12 + h, p.z, 0.14, 0.03, 0.14, ry); }
   }
-  const a = loc(0, 0, 0.3, -0.11, 0);
-  b.add('box', '#e3dccb', a.x, top + 0.79, a.z, 0.6, 0.08, 0.16, 0.3);
-  lying(b, 'cyl8', '#eeeae2', 0.2, top + 0.05, 0.42, 0.1, 0.3, 1.1);
-  b.add('box', '#e3dccb', -0.3, top, 0.4, 0.16, 0.08, 0.16, 0.6);
-  oliveTree(b, -0.45, top, -0.42, 0.8, rng);
-  agave(b, 0.5, top, -0.3, 0.8, rng);
+  const a = loc(0, 0, ry, -0.11, 0);
+  b.add('box', '#e3dccb', a.x, y + 0.85, a.z, 0.6, 0.07, 0.16, ry);
+  b.add('box', '#d0c6b2', a.x, y + 0.92, a.z, 0.6, 0.04, 0.17, ry);
+  // umgestürzte Säule (zerbrochen in Trommeln), Kapitell im Gras
+  for (let k = 0; k < 3; k++) { const p = loc(0.2, 0.42, 1.1, k * 0.13 - 0.12, k * 0.02); lying(b, 'cyl16', '#e6e0d3', p.x, gh(ctx, p.x, p.z) + 0.045, p.z, 0.095, 0.11, 1.1 + k * 0.15); }
+  { const p = { x: -0.3, z: 0.4 }; b.add('box', '#e3dccb', p.x, gh(ctx, p.x, p.z), p.z, 0.15, 0.06, 0.15, 0.6); }
+  { const p = { x: -0.45, z: -0.42 }; oliveTree(b, p.x, gh(ctx, p.x, p.z), p.z, 0.8, rng); }
+  { const p = { x: 0.5, z: -0.3 }; agave(b, p.x, gh(ctx, p.x, p.z), p.z, 0.8, rng); }
 }
 
 // ---------- Umgebung: warme Luft mit Staubkörnchen und Schmetterlingen ----------
@@ -1479,10 +1586,10 @@ export default {
     { id: 'windmill', name: 'Windmühle', likes: 'wheat', mult: 2, build: uniqueWindmill },
     { id: 'fountain', name: 'Stadtbrunnen', likes: 'village', mult: 2, build: uniqueFountain },
     { id: 'lighthouse', name: 'Leuchtturm', likes: 'sea', mult: 2, build: uniqueLighthouse },
-    { id: 'chapel', name: 'Weiße Kapelle', likes: 'rock', mult: 2, build: uniqueChapel },
+    { id: 'chapel', name: 'Weiße Kapelle', likes: 'rock', mult: 2, build: uniqueChapel, pad: 0.56 },
     { id: 'beehouse', name: 'Bienenhaus', likes: 'lavender', mult: 2, build: uniqueBeehouse },
     { id: 'columns', name: 'Säulenruine', likes: 'rock', mult: 3, build: uniqueColumns },
-  ],
+  ].map(withRim),
   ambient: warmAir,
   // Himmel/Licht: tiefblauer Mittag mit warmem Dunst am Horizont
   // Klares, warmes Wasser über hellem Sand: Rot wird gedämpft, Grün und Blau kommen durch -> Türkis
