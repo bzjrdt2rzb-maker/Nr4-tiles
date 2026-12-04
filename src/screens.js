@@ -229,6 +229,7 @@ export function createMenu(ctx) {
     const act = el.dataset.act;
     if (act === 'resume') { api.close(); sfx('ui'); }
     else if (act === 'continue') ctx.continueSaved(sel);
+    else if (act === 'games') { sfx('ui'); window.location.href = GAMES_URL; }
     else if (act === 'new') {
       const T = curTheme();
       const has = !!ctx.store.get(ctx.saveKey(sel, T.id)) && !(ctx.G && ctx.G.over && ctx.G.mode === sel);
