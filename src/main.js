@@ -40,6 +40,8 @@ const baseMat = surfaceMaterial({ side: THREE.DoubleSide, envMapIntensity: 0.9 }
 // Varianten für weiche Übergänge (nur während ein Feld sich verwandelt)
 const decoMorphMat = surfaceMaterial({ envMapIntensity: 0.9 }, emiUniform, 'deco', true);
 const baseMorphMat = surfaceMaterial({ side: THREE.DoubleSide, envMapIntensity: 0.9 }, emiUniform, 'terrain', true);
+// Vorschaubilder (Sammlung, Belohnung): Gelände ohne Detail-Shader, Wasser direkt im Boden gemalt
+const previewTerMat = surfaceMaterial({ side: THREE.DoubleSide, envMapIntensity: 0.9 }, emiUniform, 'terrain');
 const depthMorphMat = morphDepthMaterial();
 detailUniforms.uNoise.value = noiseTexture(renderer);
 const grassMat = grassMaterial();
@@ -182,16 +184,10 @@ function applyTheme(theme) {
   if (T === theme) return;
   T = theme;
   setSurfaceHints(theme.surfaces);
-  terrain = createTerrain({
-    cellAt: (q, r) => G?.cells.get(key(q, r)),
-    sideType: (c, i) => (c.type === 'unique' ? 'unique' : c.sides ? c.sides[i] : c.type),
-    flatSpecial: (c) => !!c.sup || c.type === 'unique',
-    info: typeInfo,
-    land: LAND_H, water: heightOf(waterT()), waterType: waterT(), rockType: rockT(),
-    relief: theme.relief, shore: theme.shore || '#bcae8c',
-    detOf,
-  });
-  terrain.setDetail({ n: gfx.tier.n, water: gfx.tier.water });
+  terrain = createTerrain(terrainEnv((q, r) => G?.cells.get(key(q, r)), worldSupFrame));
+  previewTer = null;
+  supFrames = new WeakMap();
+  setDetailTerrain();
   waterMats?.dispose();
   waterMats = waterMaterials(theme.terrains[waterT()]?.color || '#3d79b0', theme.water);
   detailUniforms.uWaterLevel.value = heightOf(waterT());
@@ -206,7 +202,96 @@ function applyTheme(theme) {
   for (const k of Object.keys(slotSpriteMats)) delete slotSpriteMats[k];
   for (const k of Object.keys(badgeMats)) delete badgeMats[k];
   thumbs?.clear();
-  thumbs = createThumbs({ makeLandmark: landmarkModel, makeUnique: (id) => makeCellVisual({ q: 9999, r: 9999, type: 'unique', uid: id, seed: 7 }), sky: theme.sky });
+  thumbs = createThumbs({ makeLandmark: landmarkModel, makeUnique: uniqueModel, sky: theme.sky });
+}
+function setDetailTerrain() { terrain.setDetail({ n: gfx.tier.n, water: gfx.tier.water }); }
+
+// ---------------- Gelände-Umgebung ----------------
+// Feldart je Seite, Bauplätze und Gras – für die Spielwelt und (mit eigener Feldliste) für Vorschaubilder.
+// Einzigartige Felder übernehmen an jeder Seite das Gelände des Nachbarn (sonst ihr eigenes: ground/likes);
+// in der Mitte bleibt ein ebener Bauplatz.
+const terrType = (t) => (t && T.terrains[t] ? t : null);
+function uniqueGround(u) { return terrType(u?.ground) || terrType(u?.likes) || T.defaultType; }
+function terrainEnv(cellAt, supFrameOf) {
+  const uniqueSide = (c, i) => {
+    const nb = cellAt(c.q + DIRS[i][0], c.r + DIRS[i][1]);
+    if (nb && nb.type != null && nb.type !== 'unique') {
+      const t = terrType(nb.sides ? nb.sides[(i + 3) % 6] : nb.type);
+      if (t) return t;
+    }
+    return uniqueGround(uniqueById(c.uid));
+  };
+  const sideType = (c, i) => (c.type === 'unique' ? uniqueSide(c, i) : c.sides ? c.sides[i] : c.type);
+  return {
+    cellAt, sideType,
+    shapeAt(c, x, z) {
+      if (c.type === 'unique') {
+        const u = uniqueById(c.uid);
+        const o = hexToWorld(c.q, c.r);
+        const R = u?.pad ?? 0.6, F = u?.padFall ?? 0.24;
+        const d = Math.hypot(x - o.x, z - o.z);
+        return d >= R + F ? null : { w: 1 - smooth01(R, R + F, d), e: 0 };
+      }
+      if (c.sup) {
+        const fr = supFrameOf(c);
+        return fr && fr.pads.length ? padAt(fr.pads, x - fr.cx, z - fr.cz) : null;
+      }
+      return null;
+    },
+    grassOn: (c) => (c.sup ? !!supFrameOf(c)?.def.grass : true),
+    info: typeInfo,
+    land: LAND_H, water: heightOf(waterT()), waterType: waterT(), rockType: rockT(),
+    relief: T.relief, shore: T.shore || '#bcae8c',
+    detOf,
+  };
+}
+const smooth01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// Bauplätze einer Speziallandschaft (lokal zum Mittelpunkt): Kreise { x, z, r, e } oder Streifen { ax, az, bx, bz, r, e, e2 }
+// (e2: Höhe am Ende b – Rampen). fall = weicher Rand. Liefert den stärksten Platz an (x, z).
+function padAt(pads, x, z) {
+  let best = null;
+  for (const p of pads) {
+    const f = p.fall ?? 0.2;
+    let d, e = p.e || 0;
+    if (p.ax !== undefined) {
+      const vx = p.bx - p.ax, vz = p.bz - p.az, L2 = vx * vx + vz * vz || 1;
+      const t = Math.max(0, Math.min(1, ((x - p.ax) * vx + (z - p.az) * vz) / L2));
+      d = Math.hypot(x - p.ax - vx * t, z - p.az - vz * t);
+      if (p.e2 !== undefined) e += (p.e2 - e) * t;
+    } else d = Math.hypot(x - p.x, z - p.z);
+    if (d >= p.r + f) continue;
+    const w = 1 - smooth01(p.r, p.r + f, d);
+    if (!best || w > best.w) best = { w, e };
+  }
+  return best;
+}
+// Rahmen einer Speziallandschaft: Mittelpunkt, Felder (lokal) und Bauplätze – je Bauplan zwischengespeichert
+let supFrames = new WeakMap();
+function supFrame(def, cells, seed) {
+  const c = centroid(cells);
+  const pts = cells.map(([q, r, need]) => {
+    const p = hexToWorld(q, r);
+    return { x: p.x - c.x, z: p.z - c.z, type: need, top: heightOf(need) };
+  });
+  const pads = def.pads ? def.pads(pts, mulberry32(seed ^ 0x9e3779b9)) : [];
+  return { def, cx: c.x, cz: c.z, pts, pads, seed };
+}
+function bpFrame(bp) {
+  let f = supFrames.get(bp);
+  if (!f) { f = supFrame(T.supers.find((s) => s.id === bp.superId), bp.cells, bp.seed); supFrames.set(bp, f); }
+  return f;
+}
+function worldSupFrame(c) { const bp = G?.blueprints[c.sup]; return bp ? bpFrame(bp) : null; }
+
+// Gelände für Vorschaubilder: eigene kleine Feldliste, keine Nachbarn
+let previewTer = null, previewCells = new Map(), previewFrame = null;
+function previewTerrain(cells, frame = null) {
+  if (!previewTer) previewTer = createTerrain(terrainEnv((q, r) => previewCells.get(key(q, r)), () => previewFrame));
+  previewCells = new Map(cells.map((c) => [key(c.q, c.r), c]));
+  previewFrame = frame;
+  previewTer.setDetail({ n: 12, water: false });
+  previewTer.invalidate();
+  return previewTer;
 }
 const thumbCanvas = (id) => thumbs.get('unique', id).canvas;
 
@@ -456,12 +541,17 @@ function refreshAround(changedKeys, animateKeys = new Set()) {
       const c = G.cells.get(key(q + dq, r + dr));
       if (!c || c.type == null) continue;
       const dist = Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr));
-      if (dist <= 1 || cellSides(c).includes(rockT())) redo.add(key(c.q, c.r));
+      if (dist <= 1 || terSides(c).includes(rockT())) redo.add(key(c.q, c.r));
     }
   }
   for (const [n, size] of groupSizes) if (growBucket(before.get(n) || 1) !== growBucket(size)) redo.add(n.slice(0, n.lastIndexOf('|')));
   // neue Felder fallen; alle anderen verwandeln sich weich, sobald das neue Teil aufsetzt
   for (const k of redo) { const c = G.cells.get(k); if (c && c.type != null) setCellVisual(c, animateKeys.has(k), true, animateKeys.size ? 0.18 : 0); }
+  // Speziallandschaften stehen im Gelände: ändert es sich (Gebirge wächst, Ufer wandert), neu aufstellen
+  const sups = new Set();
+  for (const k of redo) { const c = G.cells.get(k); if (c?.sup && !freshSupers.has(c.sup) && G.blueprints[c.sup]?.done) sups.add(c.sup); }
+  for (const id of sups) setSuperVisual(G.blueprints[id], false);
+  freshSupers.clear();
   // neues Wasser in der Nähe: diese Felder erscheinen jetzt (wieder) im Spiegelbild
   for (const k of changedKeys) {
     const [q, r] = parseKey(k);
@@ -496,14 +586,23 @@ function disposeObj(o) {
   });
 }
 
+// Feldarten des Geländes (einzigartige Felder: abgeleitet von den Nachbarn)
+const terSides = (c) => [0, 1, 2, 3, 4, 5].map((i) => terrain.sideType(c, i));
 function cellSides(cell) {
   if (cell.type === 'unique') return specSides('unique');
   return cell.sides || specSides(cell.type);
 }
 
-function buildCellDeco(b, cell) {
+// ter: Gelände, aus dem das Feld gebaut ist (Spielwelt oder Vorschau)
+function buildCellDeco(b, cell, ter = terrain) {
   const rng = mulberry32(cell.seed);
-  if (cell.type === 'unique') { uniqueById(cell.uid).build(b, rng, LAND_H); return; }
+  if (cell.type === 'unique') {
+    const u = uniqueById(cell.uid);
+    const ground = (x, z) => ter.heightAt(cell.q, cell.r, x, z);
+    const sides = [0, 1, 2, 3, 4, 5].map((i) => ter.sideType(cell, i));
+    u.build(b, rng, LAND_H, { ground, sides, pad: u.pad ?? 0.6 });
+    return;
+  }
   if (cell.sup) return;
   const sides = cellSides(cell);
   const groups = {};
@@ -540,13 +639,15 @@ function buildCellDeco(b, cell) {
   }
 }
 
-function makeCellVisual(cell) {
+// prev: Vorschau-Gelände (Sammlung, Belohnung) – sonst Spielwelt bzw. einfacher Sockel
+function makeCellVisual(cell, prev = null) {
   const g = new THREE.Group();
-  // Felder im Spiel: Gelände aus der gemeinsamen Höhenfunktion; Vorschaubilder: einfacher Sockel
-  const inWorld = !!G && cell.type != null && G.cells.get(key(cell.q, cell.r)) === cell;
-  const base = new THREE.Mesh(inWorld ? terrain.cellGeometry(cell) : baseGeometry(cellSides(cell)), baseMat);
+  // Felder im Spiel: Gelände aus der gemeinsamen Höhenfunktion; Vorschaubilder: eigenes kleines Gelände oder Sockel
+  const inWorld = !prev && !!G && cell.type != null && G.cells.get(key(cell.q, cell.r)) === cell;
+  const geo = prev ? prev.cellGeometry(cell) : inWorld ? terrain.cellGeometry(cell) : baseGeometry(cellSides(cell));
+  const base = new THREE.Mesh(geo, prev ? previewTerMat : baseMat);
   base.userData.role = 'ter';
-  if (inWorld) base.userData.ownGeo = true;
+  if (inWorld || prev) base.userData.ownGeo = true;
   base.receiveShadow = true;
   base.castShadow = true;
   g.add(base);
@@ -576,10 +677,10 @@ function makeCellVisual(cell) {
     }
   }
   const b = new Builder();
-  buildCellDeco(b, cell);
-  const geo = b.build();
-  if (geo) {
-    const m = new THREE.Mesh(geo, decoMat);
+  buildCellDeco(b, cell, prev || terrain);
+  const dgeo = b.build();
+  if (dgeo) {
+    const m = new THREE.Mesh(dgeo, decoMat);
     m.castShadow = true; m.receiveShadow = true; m.userData.ownGeo = true;
     m.userData.role = 'deco';
     g.add(m);
@@ -830,39 +931,51 @@ function centroid(cells) {
   return { x: x / cells.length, z: z / cells.length };
 }
 
-function landmarkMesh(def, cells, seed) {
-  const c = centroid(cells);
-  const pts = cells.map(([q, r, need]) => {
-    const p = hexToWorld(q, r);
-    return { x: p.x - c.x, z: p.z - c.z, type: need, top: heightOf(need) };
-  });
+// Speziallandschaft bauen. build(b, pts, rng, ctx): pts = Felder lokal zum Mittelpunkt;
+// ctx.ground(x, z) -> { h, s, e, w } Gelände an einem lokalen Punkt, ctx.pads = Bauplätze (aus def.pads)
+function landmarkMesh(fr, ter) {
   const b = new Builder();
-  def.build(b, pts, mulberry32(seed));
+  const ground = (x, z) => ter.groundAt(fr.cx + x, fr.cz + z);
+  fr.def.build(b, fr.pts, mulberry32(fr.seed), { ground, pads: fr.pads });
   const m = new THREE.Mesh(b.build(), decoMat);
   m.castShadow = true; m.receiveShadow = true; m.userData.ownGeo = true;
-  m.position.set(c.x, 0, c.z);
+  m.position.set(fr.cx, 0, fr.cz);
   return m;
 }
-function makeSuperVisual(bp) { return landmarkMesh(T.supers.find((s) => s.id === bp.superId), bp.cells, bp.seed); }
-// Modell für Vorschaubilder: Felder + Speziallandschaft
+function makeSuperVisual(bp) { return landmarkMesh(bpFrame(bp), terrain); }
+// Modell für Vorschaubilder: eigenes kleines Gelände + Speziallandschaft
 function landmarkModel(id) {
   const def = T.supers.find((s) => s.id === id);
+  const fr = supFrame(def, def.cells, 4242);
+  const cells = def.cells.map(([q, r, need]) => ({ q, r, type: need, sup: 'preview', seed: 4242 + q * 31 + r }));
+  const pt = previewTerrain(cells, fr);
   const g = new THREE.Group();
-  for (const [q, r, need] of def.cells) {
-    const m = new THREE.Mesh(baseGeometry(specSides(need)), baseMat);
-    const p = hexToWorld(q, r);
+  for (const c of cells) {
+    const m = new THREE.Mesh(pt.cellGeometry(c), previewTerMat);
+    m.userData.ownGeo = true;
+    const p = hexToWorld(c.q, c.r);
     m.position.set(p.x, 0, p.z);
     g.add(m);
   }
-  g.add(landmarkMesh(def, def.cells, 4242));
+  g.add(landmarkMesh(fr, pt));
   return g;
 }
+// Modell für Vorschaubilder: einzigartiges Feld auf seinem eigenen Gelände
+function uniqueModel(id) {
+  const cell = { q: 0, r: 0, type: 'unique', uid: id, seed: 7 };
+  return makeCellVisual(cell, previewTerrain([cell]));
+}
 
+// Speziallandschaften, die gerade gebaut wurden (refreshAround baut sie nicht gleich noch einmal)
+const freshSupers = new Set();
 function setSuperVisual(bp, animate) {
+  const old = vis.supers.get(bp.id);
+  if (old) { world.remove(old); disposeObj(old); }
+  terrain.invalidate();
   const m = makeSuperVisual(bp);
   world.add(m);
   vis.supers.set(bp.id, m);
-  if (animate) anims.push({ obj: m, t: 0, dur: 0.9, kind: 'pop' });
+  if (animate) { anims.push({ obj: m, t: 0, dur: 0.9, kind: 'pop' }); freshSupers.add(bp.id); }
 }
 
 function refreshFrontier() {
@@ -1216,7 +1329,7 @@ function showRewardCard(u) {
     card3d = { r, sc, cam, obj: null };
   }
   if (card3d.obj) { card3d.sc.remove(card3d.obj); disposeObj(card3d.obj); }
-  const obj = makeCellVisual({ q: 9999, r: 9999, type: 'unique', uid: u.id, seed: 7 });
+  const obj = uniqueModel(u.id);
   obj.position.set(0, 0, 0);
   card3d.sc.add(obj);
   card3d.obj = obj;

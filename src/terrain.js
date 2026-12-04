@@ -87,8 +87,11 @@ function triDist(px, pz, t) {
 
 // env: {
 //   cellAt(q, r)            -> Feld oder undefined
-//   sideType(cell, i)       -> Feldart der Seite i ('unique' bei einzigartigen Feldern)
-//   flatSpecial(cell)       -> true für Felder, die flach bleiben (Speziallandschaften, einzigartige Felder)
+//   sideType(cell, i)       -> Feldart der Seite i (einzigartige Felder: Gelände der Nachbarn)
+//   shapeAt(cell, x, z)     -> null oder { w, e }: Bauplatz an einem Weltpunkt (Speziallandschaften, einzigartige Felder).
+//                              w = 0..1 wie stark eingeebnet wird, e = Zielhöhe über dem Land; an Bauplätzen gibt es
+//                              kein Wasser und kein Gras
+//   grassOn(cell)           -> darf auf dem Feld Gras wachsen (optional, sonst ja)
 //   info(type)              -> { h, top, side, rough }
 //   land, water: Höhen; waterType, rockType: Feldarten; relief, shore: Farben
 // }
@@ -170,7 +173,8 @@ export function createTerrain(env) {
     for (let dq = -2; dq <= 2 && !v; dq++) for (let dr = Math.max(-2, -dq - 2); dr <= Math.min(2, -dq + 2); dr++) {
       const c = env.cellAt(q + dq, r + dr);
       if (!c || c.type == null) continue;
-      if (c.type === waterType || (c.sides && c.sides.includes(waterType))) { v = true; break; }
+      for (let i = 0; i < 6 && !v; i++) if (env.sideType(c, i) === waterType) v = true;
+      if (v) break;
     }
     nearCache.set(k, v);
     return v;
@@ -186,7 +190,7 @@ export function createTerrain(env) {
       const cq = q + dq, cr = r + dr;
       const c = env.cellAt(cq, cr);
       const o = hexToWorld(cq, cr);
-      if (!c || c.type == null || env.flatSpecial(c)) { out.push({ x: o.x, z: o.z, hex: true }); continue; }
+      if (!c || c.type == null) { out.push({ x: o.x, z: o.z, hex: true }); continue; }
       for (let i = 0; i < 6; i++) {
         if (env.sideType(c, i) === rockType) continue;
         const A = CORNER[wedgeA(i)], B = CORNER[wedgeB(i)];
@@ -222,18 +226,23 @@ export function createTerrain(env) {
       const w = waterAmount(x, z) + 0.12 * (vnoise(x * 2.4 + 9.1, z * 2.4 - 4.2) - 0.5);
       s = smooth(0.3, 0.62, w);
     }
-    let e = 0;
-    const t = kindAt(x, z);
-    if (t === rockType) {
-      const [q, r] = worldToHex(x, z);
-      const c = env.cellAt(q, r);
-      if (c && !env.flatSpecial(c)) e = elevation(rockDistance(x, z, shapesAround(home[0], home[1])), x, z);
+    let e = 0, pw = 0;
+    const [q, r] = worldToHex(x, z);
+    const c = env.cellAt(q, r);
+    if (c && c.type != null) {
+      const o = hexToWorld(q, r);
+      if (env.sideType(c, wedgeIndex(x - o.x, z - o.z)) === rockType) e = elevation(rockDistance(x, z, shapesAround(home[0], home[1])), x, z);
+      // Bauplatz: eben (oder auf vorgegebener Höhe), trocken
+      const P = env.shapeAt ? env.shapeAt(c, x, z) : null;
+      if (P && P.w > 0) { pw = P.w; e += ((P.e || 0) - e) * pw; s *= 1 - pw; }
     }
     let h = land + (waterLevel - land) * s + e;
     // Seegrund unter der Wasserfläche (die Fläche selbst liegt auf waterLevel)
     if (realWater && s > 0.45) h = Math.max(0.03, h - BED * smooth(0.45, 1, s));
-    return { h, s, e };
+    return { h, s, e, w: pw };
   }
+  // Höhe an einem beliebigen Weltpunkt (für Speziallandschaften über mehrere Felder)
+  function groundAt(x, z) { return sample(x, z, worldToHex(x, z)); }
 
   // Höhe für Deko (lokale Koordinaten eines Feldes)
   function heightAt(q, r, lx, lz) {
@@ -265,7 +274,7 @@ export function createTerrain(env) {
         const p = sample(wx, wz, home);
         // Fase am offenen Rand: Ecken teilen sich zwei Nachbarn
         const low = open[i] || (b === 0 && open[(i + 1) % 6]) || (b === N && open[(i + 5) % 6]);
-        const v = { x: wx - o.x, z: wz - o.z, h: Math.max(0.02, p.h - (low ? BEVEL : 0)), s: p.s, e: p.e, rim: true, low, wx, wz, id: verts.length };
+        const v = { x: wx - o.x, z: wz - o.z, h: Math.max(0.02, p.h - (low ? BEVEL : 0)), s: p.s, e: p.e, w: p.w, rim: true, low, wx, wz, id: verts.length };
         verts.push(v);
         cache.set(ck, v);
         return v;
@@ -278,7 +287,7 @@ export function createTerrain(env) {
       ck = Math.round(x * 1e5) + ',' + Math.round(z * 1e5);
       if (cache.has(ck)) return cache.get(ck);
       const p = sample(o.x + x, o.z + z, home);
-      const v = { x, z, h: p.h, s: p.s, e: p.e, id: verts.length };
+      const v = { x, z, h: p.h, s: p.s, e: p.e, w: p.w, id: verts.length };
       verts.push(v);
       cache.set(ck, v);
       return v;
@@ -291,7 +300,7 @@ export function createTerrain(env) {
     const tmp = new THREE.Color(), vc = new THREE.Color();
     const shoreC = col(env.shore);
     const bedC = col(env.shore).clone().lerp(col('#4f5a3e'), 0.55);
-    const grassOK = !env.flatSpecial(cell);
+    const grassOK = env.grassOn ? env.grassOn(cell) : true;
     // Weiche Übergänge der Grundfarbe: Feld und alle Nachbarn aus einer einzigen Feldart? Dann gibt es nichts
     // zu mischen (spart viel Rechnen). Sonst je Eckpunkt das Mittel der Feldarten ringsum (blendAt).
     const allSame = sides.every((t) => t === sides[0]);
@@ -373,7 +382,7 @@ export function createTerrain(env) {
       const gr = gSum / 3;
       if (realWater && grassOK && gr > 0.2) {
         const sm = (a.s + b.s + c.s) / 3, em = (a.e + b.e + c.e) / 3;
-        if (sm < 0.22 && em < 0.35) {
+        if (sm < 0.22 && em < 0.35 && Math.max(a.w, b.w, c.w) < 0.3) {
           const cr = colArr.length - 9;
           grass.push(a.x, a.h, a.z, b.x, b.h, b.z, c.x, c.h, c.z, gr * (1 - smooth(0.04, 0.22, sm)) * (1 - smooth(0.15, 0.35, em)),
             (colArr[cr] + colArr[cr + 3] + colArr[cr + 6]) / 3, (colArr[cr + 1] + colArr[cr + 4] + colArr[cr + 7]) / 3, (colArr[cr + 2] + colArr[cr + 5] + colArr[cr + 8]) / 3);
@@ -521,7 +530,7 @@ export function createTerrain(env) {
   }
 
   return {
-    cellGeometry, heightAt, sample,
+    cellGeometry, heightAt, sample, groundAt, sideType: env.sideType,
     // Wasser bis zwei Felder weit? (fürs Spiegelbild)
     nearWater: waterNear,
     // nach jeder Änderung am Spielfeld aufrufen
