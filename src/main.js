@@ -193,7 +193,7 @@ function applyTheme(theme) {
   });
   terrain.setDetail({ n: gfx.tier.n, water: gfx.tier.water });
   waterMats?.dispose();
-  waterMats = waterMaterials(theme.terrains[waterT()]?.color || '#3d79b0');
+  waterMats = waterMaterials(theme.terrains[waterT()]?.color || '#3d79b0', theme.water);
   detailUniforms.uWaterLevel.value = heightOf(waterT());
   detailUniforms.uWaterCol.value.set(typeInfo(waterT()).top);
   gfx.setReflection(heightOf(waterT()), detailUniforms);
@@ -376,9 +376,11 @@ function undo() {
   sfx('rotate');
 }
 let saveTimer = 0;
+// Spielstand je Modus und Land: jedes Land behält seinen eigenen Fortschritt
+const saveKey = (mode, themeId) => 'hexwelt-save-' + mode + '-' + themeId;
 function save() {
   if (!G) return;
-  const ok = store.set('hexwelt-save-' + G.mode, serialize());
+  const ok = store.set(saveKey(G.mode, G.themeId), serialize());
   if (ok) {
     const el = $('saveInd');
     el.classList.add('on');
@@ -1719,7 +1721,7 @@ function gameOver() {
   const best = Number(store.get(bestKey()) || 0);
   const isNew = G.score > best;
   if (isNew) store.set(bestKey(), String(G.score));
-  store.del('hexwelt-save-score');
+  store.del(saveKey('score', G.themeId));
   $('goBest').textContent = Math.max(best, G.score);
   $('goNew').classList.toggle('hidden', !isNew);
   $('goPlaced').textContent = G.placed;
@@ -1850,9 +1852,9 @@ function confirmDialog(title, text, yes, no) {
 }
 
 // ---------------- Spiel starten / fortsetzen ----------------
-function startNew(gmode) {
-  const theme = pickRandomTheme();
+function startNew(gmode, theme = menu.theme || pickRandomTheme()) {
   menu.theme = theme;
+  store.set('hexwelt-lastland', theme.id);
   newGame(gmode, theme);
   menu.close();
   closeOverlay('gameover');
@@ -1921,9 +1923,10 @@ const busy = {
   },
   hide() { closeOverlay('busy'); document.body.classList.remove('is-loading'); },
 };
-async function continueSaved(gmode) {
-  const s = store.get('hexwelt-save-' + gmode);
+async function continueSaved(gmode, theme = menu.theme || T) {
+  const s = store.get(saveKey(gmode, theme.id));
   if (!s || loading) return;
+  store.set('hexwelt-lastland', theme.id);
   loading = true;
   if (auto.on) setAuto(false, true);
   busy.show(t('loadSave'));
@@ -1946,7 +1949,7 @@ async function continueSaved(gmode) {
     loading = false;
     busy.hide();
     toast(t('loadSaveFail'), 'err');
-    const th = pickRandomTheme();
+    const th = theme;
     menu.theme = th;
     newGame('sandbox', th, true);
     G = null;
@@ -1958,12 +1961,43 @@ async function continueSaved(gmode) {
   busy.hide();
   sfx('start');
 }
+// Land im Menü wählen: ein laufendes Spiel ist schon gespeichert und wird nur beiseitegelegt;
+// im Hintergrund erscheint das gewählte Land
+function selectLand(id) {
+  const th = THEMES.find((x) => x.id === id);
+  if (!th || (menu.theme === th && T === th)) return;
+  store.set('hexwelt-lastland', th.id);
+  menu.theme = th;
+  if (T === th && !G) return;
+  if (auto.on) setAuto(false, true);
+  closeOverlay('gameover');
+  newGame('sandbox', th, true);
+  G = null;
+}
+// Spielstände aus der Zeit vor der Land-Auswahl (ein Stand je Modus) dem richtigen Land zuordnen
+function migrateSaves() {
+  for (const m of ['sandbox', 'score']) {
+    const old = store.get('hexwelt-save-' + m);
+    if (!old) continue;
+    let id = null;
+    try { id = getTheme(JSON.parse(old).themeId).id; } catch { continue; }
+    if (!store.get(saveKey(m, id)) && !store.set(saveKey(m, id), old)) continue;
+    store.del('hexwelt-save-' + m);
+  }
+}
+// Start: zuletzt gespieltes Land, sonst das Land mit einem Spielstand, sonst Zufall
+function startLand() {
+  const th = THEMES.find((x) => x.id === store.get('hexwelt-lastland'));
+  if (th) return th;
+  const mode = store.get('hexwelt-lastmode') || 'sandbox';
+  return THEMES.find((x) => store.get(saveKey(mode, x.id))) || THEMES.find((x) => store.get(saveKey('sandbox', x.id)) || store.get(saveKey('score', x.id))) || pickRandomTheme();
+}
 function cancelGhost() { autoYield(); ghostHex = null; ghostLocked = false; lockHex = null; rebuildGhost(); }
 
 // ---------------- Menü ----------------
 const menu = createMenu({
   get G() { return G; }, get T() { return T; }, THEMES, pickRandomTheme, store, collection, thumbs: () => thumbs, applyTheme,
-  startNew, continueSaved, confirmDialog, openOverlay, closeOverlay, toast, tchip,
+  startNew, continueSaved, selectLand, saveKey, confirmDialog, openOverlay, closeOverlay, toast, tchip,
   restartTutorial: () => tutorial.restart(),
   resetProgress() {
     let keys = [];
@@ -2533,11 +2567,12 @@ renderer.setAnimationLoop(() => {
 
 // ---------------- Start ----------------
 upgradeLegacyStore();
+migrateSaves();
 applySetting();
 applyQuality();
 onlineState();
 load(86, t('loadLook'));
-const menuTheme = pickRandomTheme();
+const menuTheme = startLand();
 menu.theme = menuTheme;
 newGame('sandbox', menuTheme, true);
 G = null; // Menü zeigt noch kein laufendes Spiel

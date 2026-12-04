@@ -1870,6 +1870,8 @@ function uniqueHotSpring(b, rng, top) {
 export default {
   id: 'skandinavien',
   name: 'Skandinavien',
+  blurb: 'Fjorde, Wälder, rote Holzhäuser',
+  badge: ['#a5b4fc', '#4f46e5', '#312e81'],
   glyph: 'sun',
   ink: '#FFFFFF',
   background: '#86b6ea',
@@ -1932,6 +1934,7 @@ export default {
   // Englische Namen (Sprache in den Einstellungen)
   en: {
     name: 'Scandinavia',
+    blurb: 'Fjords, forests, red wooden houses',
     terrains: { meadow: 'Meadow', forest: 'Forest', village: 'Village', water: 'Lake', rock: 'Mountain', snow: 'Snow' },
     clusters: { meadow: 'Flower meadow', rock: 'Mountain range', forest: 'Wildwood', village: 'Town', water: 'Fjord', snow: 'Snowfield' },
     supers: {

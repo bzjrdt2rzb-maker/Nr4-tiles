@@ -1,7 +1,7 @@
 // Menü mit Tabs: Spielen · Sammlung · Anleitung · Optionen
 import { t, nm, applyStatic } from './i18n.js';
 import { settings, onSettings, ACTIONS, DEFAULT_KEYS, keyLabel } from './settings.js';
-import { ic, gi, ti } from './icons.js';
+import { ic, gi, ti, glyphMarkup } from './icons.js';
 import { sfx } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,7 +24,7 @@ export function createMenu(ctx) {
     const T = curTheme();
     const G = ctx.G;
     const running = G && !G.over;
-    const hasSave = (m) => !!ctx.store.get('hexwelt-save-' + m);
+    const hasSave = (m, id = T.id) => !!ctx.store.get(ctx.saveKey(m, id));
     const best = ctx.store.get('hexwelt-best-' + T.id) || 0;
     const modeCard = (m, icon, name, desc) => `
       <button class="mode" role="radio" aria-checked="${sel === m}" data-mode="${m}" type="button">
@@ -41,10 +41,19 @@ export function createMenu(ctx) {
     } else {
       primary = `<button class="btn primary wide" data-act="new" type="button">${ic('play')}<span>${t('newLand')}</span></button>`;
     }
-    const n = ctx.THEMES.length;
+    // Land-Auswahl: jedes Land hat seinen eigenen Spielstand je Modus
+    const landCard = (th) => {
+      const [c1, c2, c3] = th.badge || ['#a5b4fc', '#4f46e5', '#312e81'];
+      return `<button class="landopt" role="radio" aria-checked="${th.id === T.id}" data-land="${th.id}" type="button">
+        <span class="hexbadge" style="background:linear-gradient(160deg, ${c1}, ${c2} 60%, ${c3})">${glyphMarkup(th.glyph, th.ink || '#ffffff')}</span>
+        <span class="lt"><b>${esc(nm(th, 'theme'))}</b><small>${esc(nm(th, 'blurb'))}</small></span>
+        ${hasSave(sel, th.id) ? `<span class="savechip" title="${t('landSaved')}">${ic('cloud')}</span>` : ''}
+      </button>`;
+    };
     body.innerHTML = `<section>
       <div class="hero"><img src="icons/icon.svg" alt=""><h1 class="title" id="menuTitle">Hexwelt</h1><p>${t('tagline')}</p></div>
-      <div class="land"><span class="hexbadge">${ti('theme')}</span><div><small>${t('landOfRound')}</small><b>${esc(nm(T, 'theme'))}</b> <small>(${n > 1 ? t('randomOf', { n }) : t('moreLands')})</small></div></div>
+      <h3 class="lands-h">${t('chooseLand')}</h3>
+      <div class="lands" role="radiogroup" aria-label="${t('chooseLand')}">${ctx.THEMES.map(landCard).join('')}</div>
       <div class="modes" role="radiogroup">
         ${modeCard('sandbox', 'infinity', t('sandbox'), t('sandboxDesc'))}
         ${modeCard('score', 'trophy', t('highscore'), t('highscoreDesc') + `<br>${gi('crown', 'tiny')} ${t('recordIs', { n: best })}`)}
@@ -100,6 +109,11 @@ export function createMenu(ctx) {
   }
 
   // ---------- Anleitung ----------
+  // "Gebirge, Urwald, Stadt oder Schneefeld" aus den Namen des Landes
+  function groupList(T, terr) {
+    const names = terr.map((k) => nm(T, 'cluster', k)).filter(Boolean);
+    return names.length > 1 ? names.slice(0, -1).join(', ') + ' ' + t('or') + ' ' + names[names.length - 1] : names.join('');
+  }
   function kbd(k) {
     const arrows = { ArrowUp: -90, ArrowDown: 90, ArrowLeft: 180, ArrowRight: 0 };
     if (k in arrows) return `<kbd><svg class="i" aria-hidden="true" style="transform:rotate(${arrows[k]}deg)"><use href="#i-chevron"></use></svg></kbd>`;
@@ -114,7 +128,7 @@ export function createMenu(ctx) {
       [`<span style="display:flex;gap:2px">${ic('check')}</span>`, t('rEdges')],
       [ti(terr[1] || terr[0]), t('rSplit')],
       [gi('perfect'), t('rPerfect')],
-      [ti(terr.find((x) => x === 'rock') || terr[0]), t('rGroups')],
+      [ti(terr.find((x) => x === 'rock') || terr[0]), t('rGroups', { list: groupList(T, terr) })],
       [gi('joker'), t('rJoker')],
       [gi('blueprint'), t('rBlueprint')],
       [gi('gift'), t('rUnique')],
@@ -203,6 +217,7 @@ export function createMenu(ctx) {
   body.addEventListener('click', async (e) => {
     const el = e.target.closest('button');
     if (!el) return;
+    if (el.dataset.land) { ctx.selectLand(el.dataset.land); theme = ctx.T; sfx('ui'); render(); body.querySelector(`[data-land="${el.dataset.land}"]`)?.focus(); return; }
     if (el.dataset.mode) { sel = el.dataset.mode; ctx.store.set('hexwelt-lastmode', sel); sfx('ui'); render(); body.querySelector(`[data-mode="${sel}"]`)?.focus(); return; }
     if (el.dataset.ctl) { ctlTab = el.dataset.ctl; sfx('ui'); render(); body.querySelector(`[data-ctl="${ctlTab}"]`)?.focus(); return; }
     if (el.dataset.set) { settings[el.dataset.set] = !settings[el.dataset.set]; sfx('ui'); render(); body.querySelector(`[data-set="${el.dataset.set}"]`)?.focus(); return; }
@@ -212,9 +227,10 @@ export function createMenu(ctx) {
     if (act === 'resume') { api.close(); sfx('ui'); }
     else if (act === 'continue') ctx.continueSaved(sel);
     else if (act === 'new') {
-      const has = !!ctx.store.get('hexwelt-save-' + sel) && !(ctx.G && ctx.G.over && ctx.G.mode === sel);
+      const T = curTheme();
+      const has = !!ctx.store.get(ctx.saveKey(sel, T.id)) && !(ctx.G && ctx.G.over && ctx.G.mode === sel);
       if (has) {
-        const ok = await ctx.confirmDialog(t('confirmTitle'), t('confirmText', { mode: sel === 'score' ? t('highscore') : t('sandbox') }), t('confirmYes'), t('confirmNo'));
+        const ok = await ctx.confirmDialog(t('confirmTitle'), t('confirmText', { mode: sel === 'score' ? t('highscore') : t('sandbox'), land: nm(T, 'theme') }), t('confirmYes'), t('confirmNo'));
         if (!ok) { body.querySelector('[data-act="new"]')?.focus(); return; }
       }
       ctx.store.set('hexwelt-lastmode', sel);

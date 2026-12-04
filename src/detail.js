@@ -334,6 +334,7 @@ export function patchDeco(sh) {
 const WATER_COMMON = `
 uniform sampler2D uNoise;
 uniform float uTime;
+uniform vec3 uAbsorb;
 varying float vDepth;
 varying vec3 vWPos;
 // Schaum: Kontaktlinie am Ufer und Wellenlinien, die zum Ufer laufen
@@ -353,16 +354,21 @@ vec3 waterTrans(float dep, float side, vec3 V) {
   float cosT = sqrt(1.0 - (1.0 - cosV * cosV) / 1.77);
   float d = mix(dep, 0.16, side);
   float path = d / cosT + d;
-  return exp(-vec3(30.0, 15.0, 10.0) * path);
+  return exp(-uAbsorb * path);
 }`;
 const WATER_VERT = `
 attribute float aDepth;
 varying float vDepth;
 varying vec3 vWPos;`;
 
-export function waterMaterials(color) {
-  // Streulicht: Farbe des Landes (z. B. Seenblau), etwas ins Grüne gezogen
-  const scatter = new THREE.Color(color).lerp(new THREE.Color('#2a5560'), 0.55).multiplyScalar(0.3);
+// look (optional, je Land): absorb = Dämpfung je Farbkanal (R, G, B), deep = Farbe des Streulichts,
+// mix = wie stark sie die Landesfarbe ersetzt, gain = Helligkeit des Streulichts.
+// Ohne Angabe: kühles nordisches Seewasser (Rot verschwindet schnell, tief wird es blaugrün).
+export function waterMaterials(color, look = {}) {
+  const { absorb: k = [30, 15, 10], deep = '#2a5560', mix = 0.55, gain = 0.3 } = look;
+  // Streulicht: Farbe des Landes (z. B. Seenblau), zur Tiefenfarbe gezogen
+  const scatter = new THREE.Color(color).lerp(new THREE.Color(deep), mix).multiplyScalar(gain);
+  const uAbsorb = { value: new THREE.Vector3(...k) };
   // 1. Durchlicht (multipliziert das Bild dahinter, Alphakanal bleibt)
   const absorb = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
@@ -405,6 +411,7 @@ void main() {
   });
   absorb.uniforms.uNoise = detailUniforms.uNoise;
   absorb.uniforms.uTime = detailUniforms.uTime;
+  absorb.uniforms.uAbsorb = uAbsorb;
 
   // 2. Oberfläche: wird auf das gedämpfte Bild addiert
   const surface = new THREE.MeshStandardMaterial({
@@ -416,7 +423,7 @@ void main() {
   });
   surface.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
-      uNoise: detailUniforms.uNoise, uTime: detailUniforms.uTime, uScatter: { value: scatter },
+      uNoise: detailUniforms.uNoise, uTime: detailUniforms.uTime, uScatter: { value: scatter }, uAbsorb,
       uRefl: detailUniforms.uRefl, uReflMat: detailUniforms.uReflMat, uReflOn: detailUniforms.uReflOn,
     });
     sh.vertexShader = sh.vertexShader

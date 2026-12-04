@@ -14,9 +14,9 @@ const DE = {
   sandbox: 'Sandbox', highscore: 'Highscore',
   sandboxDesc: 'Frei bauen, ohne Ende, mit Rückgängig.', highscoreDesc: 'Jedes Teil kostet Energie. Gute Platzierungen laden auf. Bei 0 ist Schluss.',
   tabPlay: 'Spielen', tabCollection: 'Sammlung', tabGuide: 'Anleitung', tabSettings: 'Optionen',
-  landOfRound: 'Land dieser Runde', moreLands: 'weitere Länder folgen', randomOf: 'zufällig aus {n} Ländern',
+  chooseLand: 'Land wählen', landSaved: 'Spielstand vorhanden',
   resume: 'Weiterspielen', continueSave: 'Spielstand fortsetzen', newLand: 'Neues Land starten', saveFound: 'Spielstand vorhanden', recordIs: 'Rekord: {n}',
-  confirmTitle: 'Neues Land starten?', confirmText: 'Dein gespeicherter {mode}-Spielstand wird dabei ersetzt.', confirmYes: 'Neu starten', confirmNo: 'Abbrechen',
+  confirmTitle: 'Neues Land starten?', confirmText: 'Dein gespeicherter {mode}-Spielstand in {land} wird dabei ersetzt. Andere Länder behalten ihren Stand.', confirmYes: 'Neu starten', confirmNo: 'Abbrechen',
   collLandmarks: 'Speziallandschaften', collUniques: 'Einzigartige Felder', built: 'gebaut', found: 'gefunden', notBuilt: 'Noch nicht gebaut', notFound: 'Noch nicht gefunden',
   collEmpty: 'Setz einen Bauplan ab und füll ihn – dann erscheint hier deine erste Speziallandschaft.',
   recipe: '{n}× {t}', bonusPts: '+{n} Punkte', nextTo: 'neben {t}', multShort: '×{n} Punkte',
@@ -26,7 +26,7 @@ const DE = {
   rEdges: 'Die Vorschau zeigt jede Kante: durchgehender Strich = passt, Kreuz = passt nicht.',
   rSplit: 'Halbe Felder: Jede Seite zählt für sich – so baust du Übergänge.',
   rPerfect: 'Perfekt: Passen alle Kanten eines Teils, gibt es 2 Punkte extra.',
-  rGroups: 'Große Gruppen: Felder, die rundum von ihrer Art umgeben sind, werden zu Gebirge, Urwald, Stadt, Fjord, Blumenwiese oder Schneefeld (+3).',
+  rGroups: 'Große Gruppen: Felder, die rundum von ihrer Art umgeben sind, werden zu {list} (+3).', or: 'oder',
   rJoker: 'Der Joker passt sich an jede Nachbarseite an.',
   rBlueprint: 'Baupläne kommen ab und zu im Stapel. Setz den Rahmen ab und füll ihn mit Feldern, auf denen die angezeigte Landschaft vorkommt – halbe Felder reichen.',
   rUnique: 'Einzigartige Felder gibt es als Belohnung, wenn der Geschenk-Balken voll ist. Kanten zu ihrer Lieblings-Landschaft zählen mehrfach.',
@@ -81,9 +81,9 @@ const EN = {
   sandbox: 'Sandbox', highscore: 'Highscore',
   sandboxDesc: 'Build freely, endlessly, with undo.', highscoreDesc: 'Every tile costs energy. Good placements recharge it. At 0 the run ends.',
   tabPlay: 'Play', tabCollection: 'Collection', tabGuide: 'Guide', tabSettings: 'Options',
-  landOfRound: 'Land of this round', moreLands: 'more lands coming', randomOf: 'random of {n} lands',
+  chooseLand: 'Choose land', landSaved: 'Saved game',
   resume: 'Resume', continueSave: 'Continue saved game', newLand: 'Start new land', saveFound: 'Saved game', recordIs: 'Record: {n}',
-  confirmTitle: 'Start a new land?', confirmText: 'Your saved {mode} game will be replaced.', confirmYes: 'Start new', confirmNo: 'Cancel',
+  confirmTitle: 'Start a new land?', confirmText: 'Your saved {mode} game in {land} will be replaced. Other lands keep their progress.', confirmYes: 'Start new', confirmNo: 'Cancel',
   collLandmarks: 'Landmarks', collUniques: 'Unique tiles', built: 'built', found: 'found', notBuilt: 'Not built yet', notFound: 'Not found yet',
   collEmpty: 'Place a blueprint and fill it – your first landmark will appear here.',
   recipe: '{n}× {t}', bonusPts: '+{n} points', nextTo: 'next to {t}', multShort: '×{n} points',
@@ -93,7 +93,7 @@ const EN = {
   rEdges: 'The preview marks every edge: solid bar = match, cross = mismatch.',
   rSplit: 'Split tiles: each side counts on its own – perfect for transitions.',
   rPerfect: 'Perfect: if all edges of a tile match, you get 2 bonus points.',
-  rGroups: 'Big groups: tiles surrounded by their own kind become mountain ranges, wildwood, towns, fjords, flower meadows or snowfields (+3).',
+  rGroups: 'Big groups: tiles surrounded by their own kind become {list} (+3).', or: 'or',
   rJoker: 'The joker adapts to every neighbouring side.',
   rBlueprint: 'Blueprints show up in the stack now and then. Place the frame and fill it with tiles that contain the shown landscape – split tiles count.',
   rUnique: 'Unique tiles are rewards when the gift bar is full. Edges to their favourite landscape count multiple times.',
@@ -148,6 +148,7 @@ export function nm(theme, kind, id) {
   const en = settings.lang === 'en' ? theme.en : null;
   switch (kind) {
     case 'theme': return en?.name || theme.name;
+    case 'blurb': return en?.blurb || theme.blurb || '';
     case 'terrain': return en?.terrains?.[id] || theme.terrains[id].name;
     case 'cluster': return en?.clusters?.[id] || theme.clusterNames?.[id] || '';
     case 'super': return en?.supers?.[id] || theme.supers.find((s) => s.id === id).name;

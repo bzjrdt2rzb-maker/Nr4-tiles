@@ -152,10 +152,86 @@ function sunLayers() {
   ];
 }
 
+// spitzes Blatt / Korn von (x, y) in Richtung a (Grad), Länge len, Breite wid
+function leaf(x, y, a, len, wid) {
+  const r = (a * Math.PI) / 180, ux = Math.cos(r), uy = Math.sin(r), px = -uy * wid, py = ux * wid;
+  const tx = x + ux * len, ty = y + uy * len, mx = x + ux * len * 0.5, my = y + uy * len * 0.5;
+  return `M${f(x)} ${f(y)}Q${f(mx + px)} ${f(my + py)} ${f(tx)} ${f(ty)}Q${f(mx - px)} ${f(my - py)} ${f(x)} ${f(y)}Z`;
+}
+
+// Ähre: Halm mit Körnern links und rechts, Grannen
+function wheatLayers() {
+  let left = '', right = '', awns = '';
+  for (let i = 0; i < 4; i++) {
+    const y = 8.6 + i * 3;
+    left += leaf(12, y + 1.6, 215, 4.4, 1.5);
+    right += leaf(12, y + 1.6, 325, 4.4, 1.5);
+    awns += `M${f(12 - 3.4)} ${f(y - 1)}l-1.6 -2.2M${f(12 + 3.4)} ${f(y - 1)}l1.6 -2.2`;
+  }
+  return [
+    { d: 'M12 22V7', tone: 'dark', w: 1.6 },
+    { d: awns, tone: 'light', w: 0.7 },
+    { d: left + leaf(12, 7.4, 270, 5, 1.6), tone: 'base' },
+    { d: right, tone: 'dark' },
+    { d: 'M10.4 11.4 8.9 10', tone: 'hi', w: 0.9 },
+  ];
+}
+
+// Olivenzweig mit Blättern und zwei Oliven
+function oliveLayers() {
+  const leaves = [[8.2, 16.4, 200], [10.6, 13.6, 290], [12.6, 11.2, 190], [15, 8.6, 280], [17.2, 6.4, 200]]
+    .map(([x, y, a]) => leaf(x, y, a, 5.4, 1.7)).join('');
+  return [
+    { d: 'M3.6 21C8 16.6 12.4 11.6 20.4 3.6', tone: 'dark', w: 1.5 },
+    { d: leaves, tone: 'base' },
+    { d: leaf(15, 8.6, 280, 5.4, 1.7) + leaf(10.6, 13.6, 290, 5.4, 1.7), tone: 'light' },
+    { d: circ(14.6, 14.8, 2.1) + circ(18.4, 11, 1.8), tone: 'shade' },
+    { d: 'M13.9 14a.9.9 0 0 1 .9-.5M17.8 10.3a.8.8 0 0 1 .8-.4', tone: 'hi', w: 0.8 },
+  ];
+}
+
+// Lavendel: drei Stängel mit Blütenähren
+function lavenderLayers() {
+  let buds = '', shade = '';
+  for (const [x, top, lean] of [[8, 5, -0.18], [12, 3, 0], [16, 5.4, 0.18]]) {
+    for (let k = 0; k < 4; k++) {
+      const y = top + k * 2.2, cx = x + lean * (k * 2.2) - lean * 6;
+      buds += circ(cx, y, 1.35 - k * 0.08);
+      shade += circ(cx + 0.55, y + 0.3, 0.75);
+    }
+  }
+  return [
+    { d: 'M8.9 13.6 10.6 21.6M12 12.4V21.6M15.1 13.8 13.4 21.6', tone: 'dark', w: 1.3 },
+    { d: buds, tone: 'base' },
+    { d: shade, tone: 'dark' },
+    { d: 'M6.6 21.6h10.8', tone: 'dark', w: 1.6 },
+    { d: 'M11.3 2.6a1 1 0 0 1 .9-.3', tone: 'hi', w: 0.8 },
+  ];
+}
+
 export const GLYPHS = {
   snowflake: snowflakeLayers(),
   flower: flowerLayers(),
   sun: sunLayers(),
+  wheat: wheatLayers(),
+  olive: oliveLayers(),
+  lavender: lavenderLayers(),
+  // Welle mit Gischtkrone über ruhigem Wasser
+  wave: [
+    { d: 'M2 13.6c2.4-4.6 7.4-6.4 11-3.4 1.6 1.4 1.6 3.6-.2 4.2-1.4.4-2.2-.8-1.6-1.8 1.8.2 1.4-1.8-.6-1.8-2.6 0-4.4 2.4-5 5.2 3.4.6 7.6.6 11.6-.4 2.2-.6 4-1.6 5.8-2.8V21H2Z', tone: 'base' },
+    { d: 'M2 18.4c4 1 8.4 1 12.6-.2 3-.8 5.4-2.2 7.4-3.6V21H2Z', tone: 'dark' },
+    { d: 'M4.4 12.2c2-2.8 5.2-4 8-2.6', tone: 'hi', w: 1.1 },
+    { d: 'M3.4 21h17.2', tone: 'shade', w: 0.9 },
+  ],
+  // Amphore mit Henkeln und Zierband
+  amphora: [
+    { d: 'M9 5.6h6v1.8c2.6 1.4 4 3.9 4 6.6 0 3.4-2.4 6-4.8 7.2h-4.4C7.4 20 5 17.4 5 14c0-2.7 1.4-5.2 4-6.6Z', tone: 'base' },
+    { d: 'M12 5.6h3v1.8c2.6 1.4 4 3.9 4 6.6 0 3.4-2.4 6-4.8 7.2H12Z', tone: 'dark' },
+    { d: 'M8.2 3.4h7.6v2.4H8.2z', tone: 'light' },
+    { d: 'M9 7.6C6.2 7.4 5.6 10.6 7.4 11.8M15 7.6c2.8-.2 3.4 3 1.6 4.2', tone: 'dark', w: 1.3 },
+    { d: 'M5.6 13.4h12.8', tone: 'shade', w: 1.4 },
+    { d: 'M7.6 15.6c.2 1.2.8 2.2 1.6 3', tone: 'hi', w: 1 },
+  ],
   pine: [
     { d: 'M10.4 18.5h3.2v3.5h-3.2z', tone: 'dark' },
     { d: 'M12 1.8 6.6 8.6h2.7L5.6 13.6h3.2L4.6 19.2h14.8l-4.2-5.6h3.2l-3.7-5h2.7Z', tone: 'base' },
@@ -207,6 +283,9 @@ function glyphSvg(name, ink) {
       : `<path d="${l.d}" fill="${c}"/>`;
   }).join('');
 }
+
+// Glyphe als eigenständiges SVG (z. B. für die Land-Auswahl im Menü)
+export const glyphMarkup = (name, ink, cls = 'ti') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${glyphSvg(name, ink)}</svg>`;
 
 // Canvas: Glyphe zentriert bei (x, y) in Größe size (Pixel)
 const pathCache = new Map();
