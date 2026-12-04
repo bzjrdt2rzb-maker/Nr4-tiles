@@ -83,6 +83,9 @@ export function createGfx(container) {
   renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Schattenkarte nur neu zeichnen, wenn sich etwas geändert hat (sie kostet einen ganzen Durchgang durch die Welt;
+  // three.js zeichnet sie sonst bei JEDEM Durchgang neu – Spiegelbild, Bild, Verschattung)
+  renderer.shadowMap.autoUpdate = false;
   renderer.setSize(window.innerWidth, window.innerHeight);
   container.appendChild(renderer.domElement);
 
@@ -93,6 +96,10 @@ export function createGfx(container) {
   const hemi = new THREE.HemisphereLight('#e3ecff', '#7f8fb5', 0.55);
   const sun = new THREE.DirectionalLight('#ffe7c7', 2.7);
   sun.castShadow = true;
+  // Ebene 1 (nicht im Spiegelbild) wirft trotzdem Schatten
+  sun.shadow.camera.layers.enable(1);
+  let shadowDirty = true, shadowKey = '';
+  const shadowsDirty = () => { shadowDirty = true; };
   Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 80 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
@@ -176,6 +183,10 @@ export function createGfx(container) {
   let tier = TIERS.medium, tierName = 'medium';
   let composer = null, bloom = null;
   let pixelRatio = 1;
+  // dynamische Auflösung: Anteil der vollen Pixeldichte der Stufe (main.js senkt ihn, wenn die Bildrate nicht reicht)
+  let renderScale = 1;
+  const basePR = () => Math.min(window.devicePixelRatio || 1, tier.pr);
+  const minScale = () => Math.min(1, 1 / basePR());          // nie unter 1 Pixel je CSS-Pixel
   // ---------- Spiegelbild für das Wasser (Hoch/Ultra) ----------
   // Die Szene wird an der Wasserfläche gespiegelt in eine kleinere Textur gerendert (ohne Wasser und Gras,
   // alles unter der Wasserfläche weggeschnitten). Das Wasser liest sie mit Wellen-Verzerrung (detail.js).
@@ -213,16 +224,16 @@ export function createGfx(container) {
     reflU.uReflMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
       .multiply(reflCam.projectionMatrix).multiply(reflCam.matrixWorldInverse);
     reflClip[0].constant = -(reflLevel - 0.004);
-    const clip = renderer.clippingPlanes, auto = renderer.shadowMap.autoUpdate;
+    const clip = renderer.clippingPlanes, nu = renderer.shadowMap.needsUpdate;
     renderer.clippingPlanes = reflClip;
-    renderer.shadowMap.autoUpdate = false;        // Schatten aus dem letzten Bild genügen
+    renderer.shadowMap.needsUpdate = false;       // Schatten aus dem letzten Bild genügen (das Bild selbst erneuert sie)
     skyMesh.position.copy(reflCam.position);
     const rt = renderer.getRenderTarget();
     renderer.setRenderTarget(reflRT);
     renderer.render(scene, reflCam);
     renderer.setRenderTarget(rt);
     renderer.clippingPlanes = clip;
-    renderer.shadowMap.autoUpdate = auto;
+    renderer.shadowMap.needsUpdate = nu;
     skyMesh.position.copy(camera.position);
     return true;
   }
@@ -244,7 +255,8 @@ export function createGfx(container) {
   function setTier(name) {
     tierName = name;
     tier = TIERS[name];
-    pixelRatio = Math.min(window.devicePixelRatio || 1, tier.pr);
+    renderScale = 1;
+    pixelRatio = basePR();
     const type = tier.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     if (renderer.shadowMap.type !== type) {
       renderer.shadowMap.type = type;
@@ -269,7 +281,8 @@ export function createGfx(container) {
       composer.dispose(); composer = null; bloom = null;
     }
     if (tier.post) {
-      const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+      // Kantenglättung: bei hoher Pixeldichte reichen 2 Abtastungen (spart viel Speicher und Bandbreite auf Tablets)
+      const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: pixelRatio >= 1.5 ? 2 : 4 });
       composer = new EffectComposer(renderer, rt);
       composer.addPass(new RenderPass(scene, camera));
       if (tier.ao) {
@@ -311,6 +324,7 @@ export function createGfx(container) {
     }
     buildClouds();
     sizeAll();
+    shadowDirty = true;
   }
   window.addEventListener('resize', sizeAll);
 
@@ -334,9 +348,16 @@ export function createGfx(container) {
   const SUN_DIR = new THREE.Vector3(10, 22, 8).normalize();
   function frame(dt, target, dist = 16) {
     fitView(dist);
-    const sunD = 26 + Math.max(0, sun.shadow.camera.right - 20);
-    sun.position.set(target.x + SUN_DIR.x * sunD, SUN_DIR.y * sunD, target.z + SUN_DIR.z * sunD);
-    sun.target.position.copy(target);
+    const ext = sun.shadow.camera.right;
+    const sunD = 26 + Math.max(0, ext - 20);
+    // Schattenbereich folgt der Kamera in Schritten: dazwischen bleibt die Schattenkarte gültig
+    const step = Math.max(2, ext / 8);
+    const sx = Math.round(target.x / step) * step, sz = Math.round(target.z / step) * step;
+    sun.position.set(sx + SUN_DIR.x * sunD, target.y + SUN_DIR.y * sunD, sz + SUN_DIR.z * sunD);
+    sun.target.position.set(sx, target.y, sz);
+    const sk = sx + ',' + sz + ',' + ext + ',' + target.y.toFixed(2);
+    if (sk !== shadowKey) { shadowKey = sk; shadowDirty = true; }
+    if (shadowDirty) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
     fill.position.set(target.x - 12, 9, target.z - 7);
     fill.target.position.copy(target);
     camera.getWorldDirection(camFwd);
@@ -356,10 +377,21 @@ export function createGfx(container) {
     if (composer) composer.render(dt); else renderer.render(scene, camera);
   }
   function flashAt(x, y, z, power = 30) { flash.position.set(x, y, z); flash.intensity = power; }
+  // Auflösung anpassen; liefert true, wenn sich etwas geändert hat
+  function setRenderScale(sc) {
+    sc = Math.max(minScale(), Math.min(1, sc));
+    const pr = Math.round(basePR() * sc * 100) / 100;
+    if (Math.abs(pr - pixelRatio) < 0.04) return false;
+    renderScale = sc;
+    pixelRatio = pr;
+    sizeAll();
+    return true;
+  }
 
   return {
-    renderer, scene, camera, sun, applySky, setTier, frame, flashAt, setReflection, markWater,
+    renderer, scene, camera, sun, applySky, setTier, frame, flashAt, setReflection, markWater, shadowsDirty,
     get tierName() { return tierName; }, get tier() { return tier; },
     get pixelRatio() { return pixelRatio; }, get composer() { return composer; },
+    setRenderScale, get renderScale() { return renderScale; }, get minRenderScale() { return minScale(); },
   };
 }

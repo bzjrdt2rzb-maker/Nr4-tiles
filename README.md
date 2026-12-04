@@ -50,6 +50,7 @@ In Menüs: Pfeiltasten oder Steuerkreuz bewegen den Fokus, Enter oder A bestäti
   - Grashalme, die sich im Wind wiegen (Ultra: doppelt so dicht), Nadelbäume mit Zweig-Etagen, Laubkronen mit Beulen, runde Stämme, unregelmäßige Felsen, Holzverschalung an Hauswänden.
   - Kräftigeres Sonnenlicht, Umgebungsverdeckung (Hoch: halbe, Ultra: volle Auflösung), Leuchten nur auf leuchtenden Flächen (Fenster, Feuer), Himmel mit Horizont in Blickrichtung.
   „Automatisch“ senkt die Stufe, wenn das Spiel ruckelt. Optional FPS-Anzeige.
+- **Flüssig auch auf Tablets:** Die Schattenkarte wird nur neu berechnet, wenn sich etwas bewegt oder verändert (Setzen, Verwandeln, Vorschau, Kamera-Ausschnitt). Das Spiegelbild im Wasser zeichnet nur Felder in Ufernähe. Ruckelt es trotzdem, senkt Hexwelt in Hoch/Ultra die Auflösung leicht (bis auf normale Bildschirmauflösung) und hebt sie wieder an, sobald es flüssig läuft; die FPS-Anzeige zeigt dann den Anteil in Prozent.
 - **Ton:** Gesamt, Musik und Effekte getrennt. Musik und Effekte werden im Browser erzeugt (keine Audiodateien).
 - **Barrierefreiheit:** Bewegung reduzieren, Bildschirmwackeln aus, hoher Kontrast, Modus für Farbsehschwäche (Blau/Orange statt Grün/Rot), Größe der Bedienelemente 80–150 %, Vibration.
 - **Sprache:** Deutsch oder Englisch.

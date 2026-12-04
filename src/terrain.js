@@ -522,6 +522,8 @@ export function createTerrain(env) {
 
   return {
     cellGeometry, heightAt, sample,
+    // Wasser bis zwei Felder weit? (fürs Spiegelbild)
+    nearWater: waterNear,
     // nach jeder Änderung am Spielfeld aufrufen
     invalidate() { shapeCache.clear(); nearCache.clear(); },
     // Grafikstufe: n = Unterteilung, water = echter Seegrund mit Wasserfläche

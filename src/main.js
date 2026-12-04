@@ -46,12 +46,20 @@ const grassMat = grassMaterial();
 let waterMats = null;
 const world = new THREE.Group();
 scene.add(world);
+// jede Änderung an der Welt erneuert die Schattenkarte (sonst bleibt sie stehen, siehe render.js)
+for (const fn of ['add', 'remove']) {
+  const orig = world[fn].bind(world);
+  world[fn] = (...o) => { gfx.shadowsDirty(); return orig(...o); };
+}
 
+// dynamische Auflösung (siehe dynamicResolution): ceil = Anteil, bei dem es zuletzt ruckelte
+const dyn = { acc: 0, times: [], good: 0, ceil: 1, calm: 0 };
 function resolvedTier() { return settings.quality === 'auto' ? autoTierNow : settings.quality; }
 let autoTierNow = autoTier();
 let ambient = null;
 function applyQuality() {
   gfx.setTier(resolvedTier());
+  Object.assign(dyn, { acc: 0, times: [], good: 0, ceil: 1, calm: 0 });
   fx.setAmount(gfx.tier.fx * (settings.reduceMotion ? 0.5 : 1));
   if (T) rebuildAmbient();
   applyDetail();
@@ -452,6 +460,20 @@ function refreshAround(changedKeys, animateKeys = new Set()) {
   for (const [n, size] of groupSizes) if (growBucket(before.get(n) || 1) !== growBucket(size)) redo.add(n.slice(0, n.lastIndexOf('|')));
   // neue Felder fallen; alle anderen verwandeln sich weich, sobald das neue Teil aufsetzt
   for (const k of redo) { const c = G.cells.get(k); if (c && c.type != null) setCellVisual(c, animateKeys.has(k), true, animateKeys.size ? 0.18 : 0); }
+  // neues Wasser in der Nähe: diese Felder erscheinen jetzt (wieder) im Spiegelbild
+  for (const k of changedKeys) {
+    const [q, r] = parseKey(k);
+    for (let dq = -2; dq <= 2; dq++) for (let dr = Math.max(-2, -dq - 2); dr <= Math.min(2, -dq + 2); dr++) {
+      const nk = key(q + dq, r + dr), g = vis.cells.get(nk), c = G.cells.get(nk);
+      if (g && c && !redo.has(nk)) setReflLayer(g, c);
+    }
+  }
+}
+// Nur Felder in Wassernähe (bis zwei Felder weit) zeichnen wir ins Spiegelbild – der Rest spiegelt sich nirgends
+// und kostet dort nur Zeit. Ebene 1 = nur Hauptbild (Schatten wirft sie trotzdem, siehe render.js).
+function setReflLayer(g, cell) {
+  const layer = terrain.nearWater(cell.q, cell.r) ? 0 : 1;
+  for (const o of g.children) if (o.userData.role === 'ter' || o.userData.role === 'deco') o.layers.set(layer);
 }
 
 const uniqueById = (id) => T.uniques.find((u) => u.id === id);
@@ -562,6 +584,7 @@ function makeCellVisual(cell) {
   }
   const { x, z } = hexToWorld(cell.q, cell.r);
   g.position.set(x, 0, z);
+  if (inWorld) setReflLayer(g, cell);
   return g;
 }
 
@@ -716,6 +739,7 @@ function morphCell(oldG, newG, delay) {
   morphs.push(rec);
 }
 function finishMorph(r) {
+  gfx.shadowsDirty();
   if (r.ter) {
     r.ter.material = baseMat; r.ter.customDepthMaterial = undefined; r.ter.userData.noAO = false;
     for (const n of ['aMorph', 'aMorphN', 'aMorphC', 'aMorphD']) r.ter.geometry.deleteAttribute(n);
@@ -1232,6 +1256,7 @@ function applyColorblind() {
 }
 
 function rebuildGhost() {
+  gfx.shadowsDirty();
   if (vis.ghost) {
     scene.remove(vis.ghost);
     vis.ghost.traverse((o) => { if (o.material && o.userData.ownMat) o.material.dispose(); if (o.geometry && o.userData.ownGeo) o.geometry.dispose(); });
@@ -2405,6 +2430,26 @@ const clock = new THREE.Clock();
 const perf = { acc: 0, n: 0, fpsAcc: 0, fpsN: 0, fpsT: 0 };
 let time = 0;
 let loadDrawn = 0;
+// Dynamische Auflösung: schafft das Gerät keine ~50 Bilder/s, zeichnen wir mit etwas weniger Pixeln (alle Effekte
+// bleiben); mit genug Luft geht es wieder hoch. ceil merkt sich, ab welcher Auflösung es zuletzt ruckelte.
+function dynamicResolution(rawDt) {
+  if (loading || document.hidden || rawDt > 1 || time < 3) return;
+  dyn.acc += rawDt; dyn.times.push(rawDt);
+  dyn.calm += rawDt;
+  if (dyn.calm > 20) { dyn.calm = 0; dyn.ceil = Math.min(1, dyn.ceil + 0.1); }   // Lage kann sich ändern (Zoom, Weltgröße)
+  if (dyn.acc < 1.2) return;
+  // Median statt Mittel: einzelne Hänger (Feld setzen, Shader bauen) senken die Auflösung nicht
+  const avg = dyn.times.sort((a, b) => a - b)[dyn.times.length >> 1];
+  dyn.acc = 0; dyn.times = [];
+  const sc = gfx.renderScale;
+  if (avg > 1 / 50) {
+    dyn.good = 0; dyn.calm = 0;
+    dyn.ceil = Math.min(dyn.ceil, sc);
+    gfx.setRenderScale(sc * (avg > 1 / 35 ? 0.8 : 0.9));
+  } else if (avg < 1 / 57 && sc < dyn.ceil * 0.97) {
+    if (++dyn.good >= 3) { dyn.good = 0; gfx.setRenderScale(Math.min(sc / 0.9, dyn.ceil * 0.95)); }
+  } else dyn.good = 0;
+}
 renderer.setAnimationLoop(() => {
   // Während ein Spielstand lädt, nur ab und zu ein 3D-Bild (das Land wächst sichtbar) – die Zeit gehört dem Aufbau
   // (gezählt ab dem Ende des letzten Bildes: auf langsamen Geräten wird so nicht jedes zweite Bild gezeichnet)
@@ -2415,11 +2460,12 @@ renderer.setAnimationLoop(() => {
   // Bildrate messen; Auto-Qualität senkt die Stufe, wenn es ruckelt
   perf.fpsAcc += rawDt; perf.fpsN++;
   if (perf.fpsAcc > 0.5) {
-    if (settings.fps) $('fpsBox').textContent = `${t('fps')} ${Math.round(perf.fpsN / perf.fpsAcc)} · ${t('q' + gfx.tierName[0].toUpperCase() + gfx.tierName.slice(1))}`;
+    if (settings.fps) $('fpsBox').textContent = `${t('fps')} ${Math.round(perf.fpsN / perf.fpsAcc)} · ${t('q' + gfx.tierName[0].toUpperCase() + gfx.tierName.slice(1))}${gfx.renderScale < 0.99 ? ' · ' + Math.round(gfx.renderScale * 100) + ' %' : ''}`;
     perf.fpsAcc = 0; perf.fpsN = 0;
   }
   // (nicht während des Ladens: da sind die Bilder absichtlich voll ausgelastet)
   if (time > 4 && rawDt < 0.25 && !document.hidden && !loading) { perf.acc += rawDt; perf.n++; }
+  dynamicResolution(rawDt);
   if (perf.acc > 2.5) {
     const avg = perf.acc / perf.n;
     if (settings.quality === 'auto' && avg > 1 / 42) {
@@ -2433,8 +2479,11 @@ renderer.setAnimationLoop(() => {
   // Hitstop: Spielwelt hält kurz an, Kamera läuft weiter
   let gdt = dt;
   if (hitstop > 0) { hitstop -= dt; gdt = 0; }
+  // bewegt sich etwas, das Schatten wirft? (auch im letzten Bild einer Animation)
+  const moving = anims.length || morphs.length;
   updateAnims(gdt);
   updateMorphs(dt);
+  if (moving || anims.length || morphs.length) gfx.shadowsDirty();
   autoTick(dt);
   fx.update(gdt);
   if (ambient) ambient.update(dt, rig.target, Math.max(1, rig.dist / 22));
@@ -2455,6 +2504,8 @@ renderer.setAnimationLoop(() => {
     const tw = mode === 'swipe' && start ? start.twist : 0;
     twistVis += (tw - twistVis) * (1 - Math.exp(-dt * 25));
     vis.ghost.rotation.y = -twistVis;
+    // Schatten der Vorschau nur bei Wackeln und Drehen erneuern (nicht fürs leichte Schweben)
+    if (ox || Math.abs(tw - twistVis) > 1e-3) gfx.shadowsDirty();
     ghostRainbowMats.forEach((m) => m.color.setHSL((time * 0.4) % 1, 0.8, 0.7));
   }
   for (const g of vis.bps.values()) for (const o of g.children) {

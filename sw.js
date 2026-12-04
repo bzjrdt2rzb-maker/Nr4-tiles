@@ -1,6 +1,6 @@
 // Offline-Unterstützung: eigene Dateien erst aus dem Netz (immer aktuell), sonst aus dem Zwischenspeicher.
 // Feste Versionen vom CDN (three@0.160.0) und Schriftdateien ändern sich nie: direkt aus dem Zwischenspeicher (schnellerer Start).
-const CACHE = 'hexwelt-v9';
+const CACHE = 'hexwelt-v10';
 const CORE = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'src/main.js', 'src/hex.js', 'src/geo.js', 'src/ui.js', 'src/icons.js', 'src/settings.js', 'src/i18n.js', 'src/audio.js',
   'src/render.js', 'src/fx.js', 'src/thumbs.js', 'src/screens.js', 'src/terrain.js', 'src/detail.js', 'src/grass.js', 'src/themes/index.js', 'src/themes/skandinavien.js'];
