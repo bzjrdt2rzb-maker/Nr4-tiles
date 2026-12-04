@@ -164,6 +164,9 @@ export function patchTerrain(sh) {
     .replace('#include <common>', `#include <common>${VERT_PARS}
 attribute float aWet;
 varying float vWet;
+#ifndef DETAIL
+varying vec2 vWP;
+#endif
 #ifdef MORPH
 attribute vec3 aMorphN;
 #endif
@@ -177,17 +180,23 @@ varying vec4 vDet;
 #endif`)
     .replace('#include <project_vertex>', `#include <project_vertex>${VERT_MAIN}
   vWet = aWet;
+#ifndef DETAIL
+  vWP = (modelMatrix * vec4(transformed, 1.0)).xz;
+#endif
 #ifdef DETAIL
   vDet = aDet;
 #endif`);
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <common>', `#include <common>${FRAG_PARS}
 uniform vec3 uWaterCol;
+uniform float uTime;
 varying float vWet;
 #ifdef DETAIL
-uniform float uTime;
 uniform float uWaterLevel;
 varying vec4 vDet;
+#else
+uniform sampler2D uNoise;
+varying vec2 vWP;
 #endif`)
     .replace('#include <color_fragment>', `#include <color_fragment>
 #ifdef DETAIL
@@ -236,9 +245,11 @@ varying vec4 vDet;
     diffuseColor.rgb *= 1.0 + caus * 1.1;
   }
 #else
-  // Niedrig/Mittel: Uferlinie pro Pixel (statt Treppen aus Dreiecken)
+  // Niedrig/Mittel: Uferlinie pro Pixel (statt Treppen aus Dreiecken), hell und sandig im Flachen, dunkel in der Tiefe
   float wtK = smoothstep(0.54, 0.6, vWet);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uWaterCol, wtK);
+  float wtDeep = smoothstep(0.6, 0.97, vWet);
+  vec3 wtCol = mix(mix(uWaterCol * 1.12, diffuseColor.rgb, 0.3), uWaterCol * 0.62, wtDeep);
+  diffuseColor.rgb = mix(diffuseColor.rgb, wtCol, wtK);
 #endif`)
     // (ersetzt die Zeile, die surfaceMaterial in geo.js einfügt)
     .replace('roughnessFactor = vSurf.x;', `roughnessFactor = vSurf.x;
@@ -246,7 +257,7 @@ varying vec4 vDet;
   roughnessFactor = clamp(vSurf.x + (dtB.r - 0.5) * 0.12 - dtW * 0.15 * step(0.9, dtC.b), 0.04, 1.0);
   roughnessFactor = mix(roughnessFactor, 0.32, dtWet);
 #else
-  roughnessFactor = mix(roughnessFactor, 0.14, wtK);
+  roughnessFactor = mix(roughnessFactor, 0.07, wtK);
 #endif`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 #ifdef DETAIL
@@ -258,8 +269,18 @@ varying vec4 vDet;
     normal = dtPerturb(-vViewPosition, normal, dtH);
   }
 #else
-  // Wasser liegt am Ufer leicht schräg: wie eine ebene Fläche beleuchten (sonst Sonnenblitze auf einzelnen Dreiecken)
-  normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), wtK));
+  // Wasser liegt am Ufer leicht schräg: als ebene Fläche beleuchten (sonst Sonnenblitze auf einzelnen Dreiecken),
+  // dazu bewegte Wellen aus der Rausch-Textur (Neigung aus Nachbarwerten, ohne Ableitungen)
+  if (wtK > 0.0) {
+    vec2 wq = vWP * 0.55 + vec2(uTime * 0.02, uTime * 0.013);
+    vec2 wr = vWP * 1.6 + vec2(-uTime * 0.035, uTime * 0.028);
+    float e = 1.0 / 256.0;
+    float h0 = texture2D(uNoise, wq).r + texture2D(uNoise, wr).r * 0.5;
+    float hx = texture2D(uNoise, wq + vec2(e, 0.0)).r + texture2D(uNoise, wr + vec2(e, 0.0)).r * 0.5;
+    float hz = texture2D(uNoise, wq + vec2(0.0, e)).r + texture2D(uNoise, wr + vec2(0.0, e)).r * 0.5;
+    vec3 wn = normalize(vec3((h0 - hx) * 2.2, 1.0, (h0 - hz) * 2.2) * vec3(wtDeep * 0.7 + 0.3, 1.0, wtDeep * 0.7 + 0.3));
+    normal = normalize(mix(normal, normalize((viewMatrix * vec4(wn, 0.0)).xyz), wtK));
+  }
 #endif`);
 }
 
