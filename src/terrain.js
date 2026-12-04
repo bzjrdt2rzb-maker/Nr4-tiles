@@ -106,7 +106,7 @@ export function createTerrain(env) {
   const detOf = env.detOf || (() => [0, 0, 0, 0]);
   const relief = { low: '#8f9d78', rock: '#8e969f', dark: '#6f7780', snow: '#f3f7fb', ...(env.relief || {}) };
   const C = {};
-  const col = (hex) => C[hex] || (C[hex] = new THREE.Color(hex));
+  const col = (hex) => (hex.isColor ? hex : C[hex] || (C[hex] = new THREE.Color(hex)));
 
   function kindAt(x, z) {
     const [q, r] = worldToHex(x, z);

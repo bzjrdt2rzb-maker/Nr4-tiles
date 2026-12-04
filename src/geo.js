@@ -124,8 +124,29 @@ function isLeafy(color) {
   return v;
 }
 
+// Farbabstimmung der ganzen Welt: gedeckter und natürlicher als die reinen Theme-Farben.
+// Helle Pastelltöne werden dunkler, knallige Farben matter, Grün zieht leicht ins Oliv (wie echtes Laub).
+const _hsl = { h: 0, s: 0, l: 0 };
+const gradeCache = new Map();
+export function gradeColor(color) {
+  const k = typeof color === 'string' ? color : '#' + new THREE.Color(color).getHexString();
+  let c = gradeCache.get(k);
+  if (!c) {
+    c = new THREE.Color(color);
+    c.getHSL(_hsl);
+    let { h, s, l } = _hsl;
+    l = l * (1 - 0.2 * l) - 0.02 * l;
+    s = Math.min(s * 0.84, 0.7);
+    if (h > 0.2 && h < 0.45) { h -= 0.025 * Math.sin(((h - 0.2) / 0.25) * Math.PI); s *= 0.9; }
+    c.setHSL(h, s, Math.max(0, l));
+    gradeCache.set(k, c);
+  }
+  return c;
+}
+
 export class Builder {
-  constructor() { initPrims(); this.parts = []; }
+  // grade: false für Bedien-Elemente (Bauplan-Rahmen), die ihre Farben genau behalten sollen
+  constructor({ grade = true } = {}) { initPrims(); this.parts = []; this.grade = grade; }
 
   // add(form, farbe, x, y, z, sx, sy, sz, ry, rx, rz)
   add(name, color, x, y, z, sx, sy = sx, sz = sx, ry = 0, rx = 0, rz = 0) {
@@ -138,8 +159,8 @@ export class Builder {
     _s.set(sx, sy, sz);
     _m.compose(_p, _q, _s);
     g.applyMatrix4(_m);
-    _c.set(color);
     const surf = surfOf(color);
+    if (surf[2] || !this.grade) _c.set(color); else _c.copy(gradeColor(color));
     const v = surf[2] ? 1 : 0.94 + jitter(x, y, z) * 0.1;
     const n = g.attributes.position.count;
     const arr = new Float32Array(n * 3), sa = new Float32Array(n * 3);

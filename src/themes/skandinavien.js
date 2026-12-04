@@ -1883,8 +1883,8 @@ export default {
   // Gelände: Wasser liegt tiefer, Berge wachsen als zusammenhängendes Relief (terrain.js)
   waterType: 'water',
   mountainType: 'rock',
-  relief: { low: '#8a9b6c', rock: '#8f979f', dark: '#6c737b', snow: '#f4f8fb' },
-  shore: '#c9b991',
+  relief: { low: '#77895a', rock: '#868d94', dark: '#61676e', snow: '#eef3f8' },
+  shore: '#bba985',
   // Alter Spielstand aus "Winterland": Speziallandschaften und Felder, die es nicht mehr gibt, werden ersetzt
   legacy: {
     id: 'winter',
@@ -1892,17 +1892,17 @@ export default {
     uniques: { icefishing: 'boathouse', igloos: 'skihut' },
   },
   terrains: {
-    meadow: { surface: 'grass', name: 'Wiese', glyph: 'flower', ink: '#FFFFFF', rough: 0.95, color: '#9cc46a', side: '#6e5a40', ui: '#6fa83a', weight: 22, deco: decoMeadow },
-    forest: { surface: 'moss', name: 'Wald', glyph: 'pine', ink: '#ECFFF1', rough: 0.92, color: '#6d9a57', side: '#5a4a36', ui: '#2f7a48', weight: 22, deco: decoForest },
-    village: { surface: 'dirt', name: 'Dorf', glyph: 'house', ink: '#FFF4EC', rough: 0.88, color: '#d6cba8', side: '#8f7d5c', ui: '#b8452f', weight: 18, deco: decoVillage },
+    meadow: { surface: 'grass', name: 'Wiese', glyph: 'flower', ink: '#FFFFFF', rough: 0.95, color: '#72984a', side: '#6e5a40', ui: '#6fa83a', weight: 22, deco: decoMeadow },
+    forest: { surface: 'moss', name: 'Wald', glyph: 'pine', ink: '#ECFFF1', rough: 0.92, color: '#5d7d45', side: '#5a4a36', ui: '#2f7a48', weight: 22, deco: decoForest },
+    village: { surface: 'dirt', name: 'Dorf', glyph: 'house', ink: '#FFF4EC', rough: 0.88, color: '#b5a886', side: '#8f7d5c', ui: '#b8452f', weight: 18, deco: decoVillage },
     water: { surface: 'sand', name: 'See', glyph: 'drop', ink: '#CDE8FF', rough: 0.1, color: '#3d79b0', side: '#2b5a85', ui: '#2e6aa0', height: 0.14, weight: 15, deco: decoWater },
-    rock: { surface: 'rock', name: 'Berg', glyph: 'mountain', ink: '#F4F7FC', rough: 0.82, color: '#a3a9ae', side: '#71777d', ui: '#7d8794', weight: 12, deco: decoRock },
-    snow: { surface: 'snow', name: 'Schnee', glyph: 'snowflake', ink: '#3E6FC0', rough: 0.92, color: '#eef4fb', side: '#b4c9e2', ui: '#e3effa', weight: 8, deco: decoSnow },
+    rock: { surface: 'rock', name: 'Berg', glyph: 'mountain', ink: '#F4F7FC', rough: 0.82, color: '#959ba0', side: '#71777d', ui: '#7d8794', weight: 12, deco: decoRock },
+    snow: { surface: 'snow', name: 'Schnee', glyph: 'snowflake', ink: '#3E6FC0', rough: 0.92, color: '#e6edf4', side: '#b4c9e2', ui: '#e3effa', weight: 8, deco: decoSnow },
   },
   supers: LANDMARKS,
   edgeDeco,
   clusterNames: { meadow: 'Blumenwiese', rock: 'Gebirge', forest: 'Urwald', village: 'Stadt', water: 'Fjord', snow: 'Schneefeld' },
-  uniqueBase: { color: '#b9d48f', side: '#6e5a40' },
+  uniqueBase: { color: '#86a65c', side: '#6e5a40' },
   uniques: [
     { id: 'cabin', name: 'Waldhütte', likes: 'forest', mult: 2, build: uniqueCabin },
     { id: 'boathouse', name: 'Bootshaus', likes: 'water', mult: 2, build: uniqueBoathouse },

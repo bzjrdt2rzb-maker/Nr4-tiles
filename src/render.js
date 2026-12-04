@@ -80,7 +80,7 @@ export function createGfx(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 0.97;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // Schattenkarte nur neu zeichnen, wenn sich etwas geändert hat (sie kostet einen ganzen Durchgang durch die Welt;
@@ -273,7 +273,7 @@ export function createGfx(container) {
     sun.intensity = real ? 3.1 : 2.7;
     fill.intensity = real ? 0.24 : 0.55;
     rim.intensity = real ? 0.45 : 1.0;
-    renderer.toneMappingExposure = real ? 1.0 : 1.08;
+    renderer.toneMappingExposure = real ? 0.9 : 0.97;
     skyMesh.visible = real;
     if (composer) {
       // die Durchgänge haben eigene Puffer (Verschattung, Bloom) – sonst bleiben sie bei jedem Wechsel liegen

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { key, parseKey, hexToWorld, worldToHex, rotate, neighbors, DIRS, edgeAngle, rotateSides } from './hex.js';
-import { Builder, mulberry32, hexBaseGeometry, wedgeSampler, surfaceMaterial, setSurfaceHints, chamferBoxGeometry, setGeoDetail, setMaterialDetail } from './geo.js';
+import { Builder, gradeColor, mulberry32, hexBaseGeometry, wedgeSampler, surfaceMaterial, setSurfaceHints, chamferBoxGeometry, setGeoDetail, setMaterialDetail } from './geo.js';
 import { noiseTexture, detailUniforms, waterMaterials, grassMaterial, morphDepthMaterial } from './detail.js';
 import { grassGeometry } from './grass.js';
 import { THEMES, getTheme, pickRandomTheme } from './themes/index.js';
@@ -162,11 +162,11 @@ const rockT = () => T.mountainType || 'rock';
 
 const heightOf = (type) => (T.terrains[type]?.height ?? LAND_H);
 function typeInfo(type) {
-  if (type === 'unique') { const ub = T.uniqueBase || { color: '#e6eef8', side: '#7a5a4c' }; return { h: LAND_H, top: ub.color, side: ub.side }; }
+  if (type === 'unique') { const ub = T.uniqueBase || { color: '#e6eef8', side: '#7a5a4c' }; return { h: LAND_H, top: gradeColor(ub.color), side: gradeColor(ub.side) }; }
   if (type === 'rainbow') return { h: LAND_H, top: '#ffffff', side: '#e0e0e0', rough: 0.3 };
   if (type === 'slot') return { h: LAND_H, top: T.slotColor, side: T.frameColor };
   const tt = T.terrains[type];
-  return { h: tt.height ?? LAND_H, top: tt.color, side: tt.side, rough: tt.rough, det: detOf(type) };
+  return { h: tt.height ?? LAND_H, top: gradeColor(tt.color), side: gradeColor(tt.side), rough: tt.rough, det: detOf(type) };
 }
 // Oberfläche für den Detail-Shader: Anteile [Gras, Fels, Sand, Schnee], Rest = Erde
 const SURFACE_DET = { grass: [1, 0, 0, 0], moss: [0.55, 0, 0, 0], rock: [0, 1, 0, 0], sand: [0, 0, 1, 0], snow: [0, 0, 0, 1], dirt: [0, 0, 0, 0], meadow: [0.85, 0, 0, 0] };
@@ -241,7 +241,7 @@ function terrainEnv(cellAt, supFrameOf) {
     grassOn: (c) => (c.sup ? !!supFrameOf(c)?.def.grass : true),
     info: typeInfo,
     land: LAND_H, water: heightOf(waterT()), waterType: waterT(), rockType: rockT(),
-    relief: T.relief, shore: T.shore || '#bcae8c',
+    relief: Object.fromEntries(Object.entries(T.relief || {}).map(([k, v]) => [k, gradeColor(v)])), shore: gradeColor(T.shore || '#bcae8c'),
     detOf,
   };
 }
@@ -871,7 +871,7 @@ function updateMorphs(dt) {
 function makeBlueprintVisual(bp) {
   const g = new THREE.Group();
   const set = new Set(bp.cells.map(([q, r]) => key(q, r)));
-  const b = new Builder();
+  const b = new Builder({ grade: false });
   for (const [q, r, need] of bp.cells) {
     const { x, z } = hexToWorld(q, r);
     for (const [dq, dr] of DIRS) {
