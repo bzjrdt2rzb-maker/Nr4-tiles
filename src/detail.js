@@ -169,10 +169,19 @@ varying vec2 vWP;
 #endif
 #ifdef MORPH
 attribute vec3 aMorphN;
+attribute vec3 aMorphC;
 #endif
 #ifdef DETAIL
 attribute vec4 aDet;
 varying vec4 vDet;
+#ifdef MORPH
+attribute vec4 aMorphD;
+#endif
+#endif`)
+    // weiche Übergänge: Grundfarbe (und Oberfläche) wandern mit, wenn ein Nachbar sie ändert
+    .replace('#include <color_vertex>', `#include <color_vertex>
+#ifdef MORPH
+  vColor.rgb = mix(aMorphC, vColor.rgb, morphK());
 #endif`)
     .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
 #ifdef MORPH
@@ -185,6 +194,9 @@ varying vec4 vDet;
 #endif
 #ifdef DETAIL
   vDet = aDet;
+#ifdef MORPH
+  vDet = mix(aMorphD, aDet, morphK());
+#endif
 #endif`);
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <common>', `#include <common>${FRAG_PARS}

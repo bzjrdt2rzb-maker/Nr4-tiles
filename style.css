@@ -210,6 +210,22 @@ body.coaching:not(.auto-on) .toast { bottom: calc(6.25rem + var(--coach-h, 8rem)
 .dialog .row .btn { flex: 1; }
 .muted { color: var(--text-2); }
 
+/* Laden eines Spielstands: Karte unten, das Land wächst dahinter sichtbar */
+.overlay.busy { z-index: 30; align-items: flex-end; padding-bottom: calc(var(--s7) + env(safe-area-inset-bottom)); cursor: progress;
+  background: linear-gradient(180deg, rgb(15 12 50 / 0) 40%, rgb(15 12 50 / 0.45)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.busy-card { display: flex; align-items: center; gap: var(--s4); width: min(26rem, 100%); padding: var(--s4) var(--s5); border-radius: var(--r-xl);
+  background: linear-gradient(180deg, rgb(48 42 140 / 0.92), rgb(22 20 68 / 0.96)); border: 1px solid var(--glass-edge); box-shadow: var(--sh-inset), var(--sh-2); animation: popin var(--t-slow) var(--ease-back); }
+.busy-logo { width: 3.5rem; height: 3.5rem; flex: none; filter: drop-shadow(0 6px 14px rgb(10 8 40 / 0.6)); animation: busyspin 2.4s var(--ease-out) infinite; }
+@keyframes busyspin { 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(180deg) scale(0.9); } 100% { transform: rotate(360deg) scale(1); } }
+.busy-main { flex: 1; min-width: 0; display: grid; gap: var(--s2); }
+.busy-text { margin: 0; font-family: var(--f-display); font-size: 1.2rem; }
+.busy-row { display: flex; align-items: center; gap: var(--s3); }
+.busy-row .progress { flex: 1; }
+.busy-row .progress > div { transition: transform 120ms linear; }
+.busy-pct { min-width: 3.2rem; text-align: right; color: var(--gold-300); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .busy-logo { animation: none; } }
+.is-loading #actionBar, .is-loading #coach { visibility: hidden; }
+
 /* Menü */
 .menu-card { position: relative; width: 100%; max-width: 32rem; height: min(46rem, 100%); display: flex; flex-direction: column; border-radius: var(--r-xl); overflow: hidden;
   background: linear-gradient(180deg, rgb(40 36 120 / 0.88), rgb(18 16 56 / 0.94)); border: 1px solid var(--glass-edge); box-shadow: var(--sh-inset), var(--sh-2); animation: popin var(--t-slow) var(--ease-back);

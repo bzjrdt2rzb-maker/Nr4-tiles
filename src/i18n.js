@@ -4,6 +4,7 @@ import { settings } from './settings.js';
 const DE = {
   tagline: 'Endlos Land bauen – Feld für Feld',
   loading: 'Lade 3D-Welt …', loadEngine: 'Lade 3D-Engine …', loadWorld: 'Baue das Land …', loadLook: 'Bereite Licht und Landschaft vor …', loadReady: 'Fertig!',
+  loadSave: 'Dein Land wird geladen …', loadSaveFail: 'Spielstand konnte nicht geladen werden.',
   loadFail: 'Laden fehlgeschlagen. Prüfe deine Internetverbindung.', retry: 'Erneut versuchen',
   tip1: 'Gleiche Landschaften nebeneinander geben Punkte.', tip2: 'Halbe Felder sind perfekt für Übergänge.', tip3: 'Baupläne werden zu Speziallandschaften mit großem Bonus.',
   tip4: 'Felder, die rundum von ihrer Art umgeben sind, wachsen zu Gebirgen, Städten oder Meeren.', tip5: 'Der Joker passt sich jeder Nachbarseite an.',
@@ -70,6 +71,7 @@ const DE = {
 const EN = {
   tagline: 'Build land endlessly – tile by tile',
   loading: 'Loading 3D world …', loadEngine: 'Loading 3D engine …', loadWorld: 'Building the land …', loadLook: 'Preparing light and landscape …', loadReady: 'Ready!',
+  loadSave: 'Loading your land …', loadSaveFail: 'Could not load the saved game.',
   loadFail: 'Loading failed. Please check your internet connection.', retry: 'Try again',
   tip1: 'Matching landscapes next to each other score points.', tip2: 'Split tiles are perfect for transitions.', tip3: 'Blueprints turn into landmarks with a big bonus.',
   tip4: 'Tiles surrounded by their own kind grow into mountain ranges, towns or seas.', tip5: 'The joker adapts to every neighbouring side.',

@@ -52,6 +52,15 @@ const KERNEL = [[0, 0]];
 for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.26; KERNEL.push([Math.cos(a) * R * 0.5, Math.sin(a) * R * 0.5]); }
 for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + 0.11; KERNEL.push([Math.cos(a) * R, Math.sin(a) * R]); }
 
+// Abtastpunkte für weiche Übergänge der Grundfarbe (Scheibe mit Radius BR, zur Mitte hin stärker gewichtet)
+const BR = 0.3;
+const BLEND = [[0, 0, 1]];
+for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.52; BLEND.push([Math.cos(a) * BR * 0.5, Math.sin(a) * BR * 0.5, 0.75]); }
+for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + 0.26; BLEND.push([Math.cos(a) * BR, Math.sin(a) * BR, 0.4]); }
+
+// Normalen der sechs Kanten (Kanten-Mitten bei 0°, 60°, …; Abstand zur Mitte √3/2)
+const EDGE_N = [0, 1, 2, 3, 4, 5].map((d) => [Math.cos((d * Math.PI) / 3), Math.sin((d * Math.PI) / 3)]);
+
 // ---------- Abstände ----------
 // Abstand zum Sechseck (Mitte 0,0, Umkreis 1); Kanten-Mitten liegen auf der x-Achse
 function hexDist(px, pz) {
@@ -103,6 +112,42 @@ export function createTerrain(env) {
     const o = hexToWorld(q, r);
     return env.sideType(c, wedgeIndex(x - o.x, z - o.z));
   }
+  // Grundfarbe, Wandfarbe, Rauheit und Oberflächen-Anteile je Feldart (Wasser: Ufersand darunter)
+  const typeCache = new Map();
+  function typeData(t) {
+    let d = typeCache.get(t);
+    if (!d) {
+      const inf = env.info(t);
+      d = t === waterType
+        ? { c: col(env.shore), side: col(inf.side), det: [0, 0, 0.8, 0], rough: 0.9 }
+        : { c: col(inf.top), side: col(inf.side), det: detOf(t), rough: inf.rough ?? 0.85 };
+      typeCache.set(t, d);
+    }
+    return d;
+  }
+  // Weiche Übergänge: gewichtetes Mittel der Feldarten in einer kleinen Scheibe um den Weltpunkt.
+  // Hängt nur vom Weltpunkt ab -> zwei Felder rechnen an ihrer gemeinsamen Kante genau dasselbe (keine Naht).
+  // kind: Feldart an einem Weltpunkt (wie kindAt, darf aber Felder zwischenspeichern)
+  function blendAt(x, z, own, kind) {
+    let w = 0, r = 0, g = 0, b = 0, sr = 0, sg = 0, sb = 0, d0 = 0, d1 = 0, d2 = 0, d3 = 0, ro = 0, first = null, mixed = false;
+    for (const [ox, oz, wt] of BLEND) {
+      const t = kind(x + ox, z + oz);
+      if (t == null) continue;
+      if (first === null) first = t; else if (t !== first) mixed = true;
+      const D = typeData(t);
+      w += wt;
+      r += D.c.r * wt; g += D.c.g * wt; b += D.c.b * wt;
+      sr += D.side.r * wt; sg += D.side.g * wt; sb += D.side.b * wt;
+      d0 += D.det[0] * wt; d1 += D.det[1] * wt; d2 += D.det[2] * wt; d3 += D.det[3] * wt;
+      ro += D.rough * wt;
+    }
+    if (!mixed) return typeData(first ?? own);
+    return {
+      c: new THREE.Color(r / w, g / w, b / w), side: new THREE.Color(sr / w, sg / w, sb / w),
+      det: [d0 / w, d1 / w, d2 / w, d3 / w], rough: ro / w,
+    };
+  }
+
   // Anteil Wasser in der Umgebung (leere Plätze zählen nicht mit)
   function waterAmount(x, z) {
     let sum = 0, n = 0;
@@ -247,18 +292,68 @@ export function createTerrain(env) {
     const shoreC = col(env.shore);
     const bedC = col(env.shore).clone().lerp(col('#4f5a3e'), 0.55);
     const grassOK = !env.flatSpecial(cell);
-    // Ufer: Farbe pro Eckpunkt nach Wasseranteil -> weiche, runde Uferlinie statt Treppen
-    function face(a, b, c, land, rough, det, mt = 0) {
+    // Weiche Übergänge der Grundfarbe: Feld und alle Nachbarn aus einer einzigen Feldart? Dann gibt es nichts
+    // zu mischen (spart viel Rechnen). Sonst je Eckpunkt das Mittel der Feldarten ringsum (blendAt).
+    const allSame = sides.every((t) => t === sides[0]);
+    let uni = allSame ? sides[0] : null;
+    for (let d = 0; d < 6 && uni != null; d++) {
+      const c = env.cellAt(q + DIRS[d][0], r + DIRS[d][1]);
+      if (!c || c.type == null) continue;
+      for (let i = 0; i < 6; i++) if (env.sideType(c, i) !== uni) { uni = null; break; }
+    }
+    // Feldart an einem Weltpunkt wie kindAt, nur mit Zwischenspeicher für die (wenigen) Felder ringsum
+    const nearCells = new Map();
+    const kindNear = (x, z) => {
+      const [hq, hr] = worldToHex(x, z);
+      const nk = (hq - q) * 64 + (hr - r);
+      let c = nearCells.get(nk);
+      if (c === undefined) { c = env.cellAt(hq, hr) || null; nearCells.set(nk, c); }
+      if (!c || c.type == null) return null;
+      return env.sideType(c, wedgeIndex(x - SQRT3 * (hq + hr / 2), z - 1.5 * hr));
+    };
+    // Liegt die ganze Abtastscheibe um (x, z) im Feld und in Keil i (bzw. nur in Keilen gleicher Art)?
+    function insideWedge(i, x, z) {
+      let m = 0;
+      for (const [nx, nz] of EDGE_N) m = Math.max(m, x * nx + z * nz);
+      if (SQRT3 / 2 - m <= BR) return false;
+      if (allSame) return true;
+      if (Math.hypot(x, z) * (SQRT3 / 2) <= BR) return false;      // so nah an der Mitte reicht sie in weitere Keile
+      const A = CORNER[wedgeA(i)], B = CORNER[wedgeB(i)];
+      if (sides[(i + 1) % 6] !== sides[i] && segDist(x, z, 0, 0, A[0], A[1]) <= BR) return false;
+      if (sides[(i + 5) % 6] !== sides[i] && segDist(x, z, 0, 0, B[0], B[1]) <= BR) return false;
+      return true;
+    }
+    const baseOf = (p) => {
+      if (p.base) return p.base;
+      const i = wedgeIndex(p.x, p.z);
+      if (uni != null) p.base = typeData(uni);
+      else if (p.rim) p.base = blendAt(p.wx, p.wz, sides[i], kindNear);
+      else if (insideWedge(i, p.x, p.z)) p.base = typeData(sides[i]);
+      else p.base = blendAt(o.x + p.x, o.z + p.z, sides[i], kindNear);
+      return p.base;
+    };
+    const dd = [0, 0, 0, 0];
+    // Farbe, Rauheit und Oberfläche pro Eckpunkt; Ufer nach Wasseranteil -> weiche, runde Uferlinie statt Treppen.
+    // F: Helligkeit des Dreiecks (feines Facettenmuster, Naht am Rand) und im Gebirge dessen Relief-Farbe
+    function face(a, b, c, F) {
       // Dreieck so drehen, dass die Normale nach oben zeigt
       const ux = b.x - a.x, uz = b.z - a.z, vx = c.x - a.x, vz = c.z - a.z;
       const ny = uz * vx - ux * vz;
       if (ny < 0) { const t = b; b = c; c = t; }
-      let under = false;
-      topIds.push(pos.length / 3, a.id, b.id, c.id, mt);
+      let under = false, gSum = 0;
+      topIds.push(pos.length / 3, a.id, b.id, c.id, F.mt);
       for (const p of [a, b, c]) {
         pos.push(p.x, p.h, p.z);
-        let rr = rough;
-        vc.copy(land);
+        // Gebirge: Relief-Farbe des ganzen Dreiecks (die Hänge sind steil – ein Verlauf sähe dort wie Nebel aus)
+        let rr;
+        if (F.rc) {
+          vc.copy(F.rc); rr = F.rough;
+          for (let j = 0; j < 4; j++) dd[j] = F.det[j];
+        } else {
+          const B = baseOf(p);
+          vc.copy(B.c).multiplyScalar(F.mul); rr = B.rough;
+          for (let j = 0; j < 4; j++) dd[j] = B.det[j];
+        }
         const sh = smooth(0.06, 0.3, p.s);
         if (p.s > 0.06) vc.lerp(shoreC, sh);
         if (realWater) {
@@ -269,16 +364,18 @@ export function createTerrain(env) {
         // Niedrig/Mittel: Wasserfarbe mischt der Shader pro Pixel nach aWet dazu (runde Uferlinie)
         colArr.push(vc.r, vc.g, vc.b); srf.push(rr, 0, 0); wetArr.push(realWater ? 0 : p.s);
         const k = 1 - sh;
-        detArr.push(det[0] * k, det[1] * k, det[2] * k + sh * 0.9, det[3] * k);
+        detArr.push(dd[0] * k, dd[1] * k, dd[2] * k + sh * 0.9, dd[3] * k);
+        gSum += dd[0];
       }
       if (under) {
         for (const p of [a, b, c]) { wPos.push(p.x, waterLevel, p.z); wDep.push(Math.max(0, waterLevel - p.h)); }
       }
-      if (realWater && grassOK && det[0] > 0.2) {
+      const gr = gSum / 3;
+      if (realWater && grassOK && gr > 0.2) {
         const sm = (a.s + b.s + c.s) / 3, em = (a.e + b.e + c.e) / 3;
         if (sm < 0.22 && em < 0.35) {
           const cr = colArr.length - 9;
-          grass.push(a.x, a.h, a.z, b.x, b.h, b.z, c.x, c.h, c.z, det[0] * (1 - smooth(0.04, 0.22, sm)) * (1 - smooth(0.15, 0.35, em)),
+          grass.push(a.x, a.h, a.z, b.x, b.h, b.z, c.x, c.h, c.z, gr * (1 - smooth(0.04, 0.22, sm)) * (1 - smooth(0.15, 0.35, em)),
             (colArr[cr] + colArr[cr + 3] + colArr[cr + 6]) / 3, (colArr[cr + 1] + colArr[cr + 4] + colArr[cr + 7]) / 3, (colArr[cr + 2] + colArr[cr + 5] + colArr[cr + 8]) / 3);
         }
       }
@@ -286,32 +383,29 @@ export function createTerrain(env) {
     function faceColor(i, a, b, c, outer) {
       const type = sides[i];
       const s = (a.s + b.s + c.s) / 3, e = (a.e + b.e + c.e) / 3;
-      const info = env.info(type);
       const cx = o.x + (a.x + b.x + c.x) / 3, cz = o.z + (a.z + b.z + c.z) / 3;
       const jit = 0.96 + hash2(Math.round(cx * 97), Math.round(cz * 89)) * 0.07;
-      let rough = info.rough ?? 0.85, base, det = detOf(type);
-      if (type === waterType) { base = env.shore; rough = 0.9; det = [0, 0, 0.8, 0]; }
-      else if (e > 0.04) {
-        // Gebirge: Farbe nach Höhe und Steilheit
-        const ux = b.x - a.x, uy = b.h - a.h, uz = b.z - a.z, vx = c.x - a.x, vy = c.h - a.h, vz = c.z - a.z;
-        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-        const up = Math.abs(ny) / Math.hypot(nx, ny, nz);
-        const snowLine = 1.35 + 0.45 * (vnoise(cx * 1.7, cz * 1.7) - 0.5);
-        if (realWater) {
-          // fließende Übergänge: steil = dunkler Fels, flach und tief = Bergwiese, hoch = Schnee
-          const steep = smooth(0.8, 0.5, up), green = smooth(0.62, 0.3, e) * smooth(0.68, 0.86, up);
-          const sn = smooth(snowLine - 0.14, snowLine + 0.1, e) * smooth(0.36, 0.58, up);
-          tmp.copy(col(relief.rock)).lerp(col(relief.dark), steep).lerp(col(relief.low), green).lerp(col(relief.snow), sn).multiplyScalar(jit);
-          return [tmp.clone(), rough + (0.9 - rough) * sn, [green * 0.7, (1 - green * 0.7) * (1 - sn), 0, sn], 1];
-        }
-        if (e > snowLine && up > 0.42) { base = relief.snow; rough = 0.9; det = [0, 0, 0, 1]; }
-        else if (up < 0.5) { base = relief.dark; det = [0, 1, 0, 0]; }
-        else if (e < 0.55 && up > 0.72) { base = relief.low; det = [0.65, 0.35, 0, 0]; }
-        else { base = relief.rock; det = [0, 1, 0, 0]; }
-      } else base = info.top;
-      tmp.copy(col(base)).multiplyScalar(jit);
-      if (outer && s < 0.05 && e < 0.04) tmp.multiplyScalar(realWater ? 0.94 : SEAM);
-      return [tmp.clone(), rough, det];
+      const mul = jit * (outer && s < 0.05 && e < 0.04 ? (realWater ? 0.94 : SEAM) : 1);
+      if (type === waterType || e <= 0.04) return { mul, rc: null, mt: 0 };
+      // Gebirge: Farbe nach Höhe und Steilheit
+      const rough0 = env.info(type).rough ?? 0.85;
+      const ux = b.x - a.x, uy = b.h - a.h, uz = b.z - a.z, vx = c.x - a.x, vy = c.h - a.h, vz = c.z - a.z;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const up = Math.abs(ny) / Math.hypot(nx, ny, nz);
+      const snowLine = 1.35 + 0.45 * (vnoise(cx * 1.7, cz * 1.7) - 0.5);
+      if (realWater) {
+        // fließende Übergänge: steil = dunkler Fels, flach und tief = Bergwiese, hoch = Schnee
+        const steep = smooth(0.8, 0.5, up), green = smooth(0.62, 0.3, e) * smooth(0.68, 0.86, up);
+        const sn = smooth(snowLine - 0.14, snowLine + 0.1, e) * smooth(0.36, 0.58, up);
+        tmp.copy(col(relief.rock)).lerp(col(relief.dark), steep).lerp(col(relief.low), green).lerp(col(relief.snow), sn).multiplyScalar(jit);
+        return { mul, rc: tmp.clone(), rough: rough0 + (0.9 - rough0) * sn, det: [green * 0.7, (1 - green * 0.7) * (1 - sn), 0, sn], mt: 1 };
+      }
+      let base, rough = rough0, det;
+      if (e > snowLine && up > 0.42) { base = relief.snow; rough = 0.9; det = [0, 0, 0, 1]; }
+      else if (up < 0.5) { base = relief.dark; det = [0, 1, 0, 0]; }
+      else if (e < 0.55 && up > 0.72) { base = relief.low; det = [0.65, 0.35, 0, 0]; }
+      else { base = relief.rock; det = [0, 1, 0, 0]; }
+      return { mul, rc: col(base).clone().multiplyScalar(jit), rough, det, mt: 0 };
       // (Wasser und Ufer mischt face() pro Eckpunkt dazu)
     }
 
@@ -319,12 +413,10 @@ export function createTerrain(env) {
       for (let k = 1; k <= N; k++) {
         for (let b = 0; b < k; b++) {
           const a1 = vert(i, k, b), a2 = vert(i, k, b + 1), in1 = vert(i, k - 1, b);
-          const [c1, r1, d1, m1] = faceColor(i, a1, a2, in1, k === N);
-          face(a2, a1, in1, c1, r1, d1, m1);
+          face(a2, a1, in1, faceColor(i, a1, a2, in1, k === N));
           if (b < k - 1) {
             const in2 = vert(i, k - 1, b + 1);
-            const [c2, r2, d2, m2] = faceColor(i, in1, a2, in2, k === N);
-            face(in1, a2, in2, c2, r2, d2, m2);
+            face(in1, a2, in2, faceColor(i, in1, a2, in2, k === N));
           }
         }
       }
@@ -335,19 +427,20 @@ export function createTerrain(env) {
     for (let i = 0; i < 6; i++) {
       if (open[i]) {
         const info = env.info(sides[i]);
-        const side = col(info.side), lowC = col(info.side).clone().multiplyScalar(0.62);
         const A = CORNER[wedgeA(i)], B = CORNER[wedgeB(i)];
         const nx = (A[0] + B[0]) / 2, nz = (A[1] + B[1]) / 2;
         for (let b = 0; b < N; b++) {
           const p1 = vert(i, N, b), p2 = vert(i, N, b + 1);
-          const quad = [[p1.x, p1.h, p1.z, side], [p2.x, p2.h, p2.z, side], [p2.x, 0, p2.z, lowC], [p1.x, 0, p1.z, lowC]];
+          // Wandfarbe ebenfalls weich gemischt (halbe Felder), unten dunkler
+          const s1 = baseOf(p1).side, s2 = baseOf(p2).side;
+          const quad = [[p1.x, p1.h, p1.z, s1, 1], [p2.x, p2.h, p2.z, s2, 1], [p2.x, 0, p2.z, s2, 0.62], [p1.x, 0, p1.z, s1, 0.62]];
           // nach außen zeigend
           const ux = quad[1][0] - quad[0][0], uz = quad[1][2] - quad[0][2];
           const outward = (uz * nx - ux * nz) > 0;
           const tris = outward ? [[0, 1, 2], [0, 2, 3]] : [[0, 2, 1], [0, 3, 2]];
           for (const t of tris) for (const j of t) {
             const p = quad[j];
-            pos.push(p[0], p[1], p[2]); colArr.push(p[3].r, p[3].g, p[3].b); srf.push(info.rough ?? 0.85, 0, 0); detArr.push(0, 0, 0, 0); wetArr.push(0);
+            pos.push(p[0], p[1], p[2]); colArr.push(p[3].r * p[4], p[3].g * p[4], p[3].b * p[4]); srf.push(info.rough ?? 0.85, 0, 0); detArr.push(0, 0, 0, 0); wetArr.push(0);
           }
           // Wasser am offenen Rand: senkrechte Wand von der Wasserfläche bis zum Grund
           if (realWater && (p1.h < waterLevel || p2.h < waterLevel)) {

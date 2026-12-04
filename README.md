@@ -14,7 +14,8 @@ Ein 3D-Hex-Aufbauspiel für den Browser (Three.js, keine Build-Schritte). Spielb
 - **Einzigartige Felder:** Belohnung bei Punkte-Meilensteinen (ohne Werbung). Kanten zur Lieblings-Feldart zählen doppelt oder dreifach.
 - **Gelände:** Ufer sind abgerundet, Wasser liegt tiefer. Benachbarte Berge verschmelzen zu einem durchgehenden Gebirge mit Schneegipfeln. Je größer eine zusammenhängende Gruppe aus Wald, Dorf oder Gebirge ist, desto höher und breiter wachsen Bäume, Häuser und Gipfel.
 - **Beste Plätze und optimale Drehung:** Ohne Vorschau leuchten die Plätze, die mit dem aktuellen Teil die meisten Punkte bringen, golden (mit Punktzahl; abschaltbar in den Optionen). Wer einen goldenen Platz wählt, bekommt das Teil gleich in der besten Drehung. Doppeltippen bzw. Doppelklick auf die Vorschau (oder Taste T) dreht das Teil optimal.
-- **Weiche Übergänge:** Setzt man ein Teil, verwandelt sich das Gelände der Nachbarn fließend (Ufer wandern, Berge wachsen, Bäume und Häuser blenden ein und aus), statt umzuspringen.
+- **Weiche Übergänge:** Die Grundfarben verschiedener Feldarten gehen fließend ineinander über – zwischen Nachbarfeldern und innerhalb halber Felder (Wiese wird zum Dorfplatz, Schnee zur Wiese); die Felder bleiben am feinen Rand trotzdem als Sechsecke lesbar. Setzt man ein Teil, verwandelt sich das Gelände der Nachbarn fließend (Ufer wandern, Berge wachsen, Farben gleiten, Bäume und Häuser blenden ein und aus), statt umzuspringen.
+- **Laden:** Ein gespeichertes Land baut sich nach „Weiter“ Stück für Stück von der Mitte aus auf, mit Fortschrittsanzeige – auch große Länder lassen sich so ohne Hänger laden.
 - **Auto-Bau:** Der Knopf „Auto“ lässt das Spiel selbst bauen: Es zeigt kurz den besten Platz in bester Drehung und setzt dann (Tempo 1×, 2× oder 4×). Pause jederzeit über denselben Knopf, Taste P oder Back am Controller – jede eigene Eingabe (Drehen, Tippen, Setzen) übernimmt ebenfalls. Einzigartige Felder werden selbst eingesammelt; Menü und Spielende halten an.
 - **Sammlung:** alle gebauten Speziallandschaften und gefundenen einzigartigen Felder mit 3D-Vorschau.
 - **Modi:** Sandbox (frei, mit Rückgängig) und Highscore (jedes Teil kostet Energie, gute Platzierungen laden auf).
@@ -61,7 +62,7 @@ In Menüs: Pfeiltasten oder Steuerkreuz bewegen den Fokus, Enter oder A bestäti
 - `src/icons.js` – eigenes SVG-Symbolsystem (Bedienung, Spielsymbole, Landschaftssymbole). Keine Emoji.
 - `src/fx.js` – Partikel (Staub, Funken, Ringe, Konfetti). `src/audio.js` – Klänge, Musik, Vibration.
 - `src/screens.js` – Menü mit Spielen, Sammlung, Anleitung und Optionen. `src/i18n.js` – Texte. `src/settings.js` – Einstellungen und Tastenbelegung.
-- `sw.js` – Offline-Zwischenspeicher (erst Netz, sonst Speicher).
+- `sw.js` – Offline-Zwischenspeicher (eigene Dateien erst aus dem Netz, sonst aus dem Speicher; die feste Three.js-Version vom CDN direkt aus dem Speicher).
 
 ## Neues Land hinzufügen
 `src/themes/skandinavien.js` als Vorlage kopieren (Terrains mit Farben, Symbol und `deco(b, ctx)`, `edgeDeco` für Verbindungen, `clusterNames`, Speziallandschaften mit Bauplan und `build`-Funktion, `sky`, `surfaces`, englische Namen unter `en`) und in `src/themes/index.js` in `THEMES` eintragen. Optional: `waterType`/`mountainType` (welche Feldarten tiefer liegen bzw. zum Gebirge werden), `relief` und `shore` (Farben für Gebirge und Ufer), `surface` je Feldart (`grass`, `moss`, `rock`, `sand`, `snow`, `dirt` – Oberfläche in Hoch/Ultra, Gras wächst auf `grass` und `moss`), `legacy` (alte Kennungen, damit frühere Spielstände weiterlaufen).

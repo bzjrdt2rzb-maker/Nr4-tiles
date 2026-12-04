@@ -123,6 +123,20 @@
 <div id="banner" class="banner" aria-live="assertive"></div>
 <div id="floats" aria-hidden="true"></div>
 
+<!-- Laden eines Spielstands: Fortschritt, während das Land Stück für Stück entsteht -->
+<div id="busy" class="overlay busy hidden" role="status" aria-live="polite">
+  <div class="busy-card">
+    <img src="icons/icon.svg" class="busy-logo" width="56" height="56" alt="">
+    <div class="busy-main">
+      <p id="busyText" class="busy-text"></p>
+      <div class="busy-row">
+        <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="busyBar"></div></div>
+        <span id="busyPct" class="num busy-pct">0 %</span>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Menü (Pause / Start) -->
 <div id="menu" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
   <div class="menu-card">

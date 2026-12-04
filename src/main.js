@@ -584,7 +584,7 @@ function setCellVisual(cell, animate, morph = false, delay = 0) {
 
 // ---------------- Weiche Übergänge ----------------
 // Die ersten 6·N²·3 Eckpunkte des Geländes liegen bei jedem Neubau gleich (terrain.js). Die neue Fläche startet
-// mit den alten Höhen und Normalen und wandert auf der Grafikkarte in die neue Form; Deko folgt dem Boden.
+// mit den alten Höhen, Normalen, Farben und Oberflächen und wandert auf der Grafikkarte in die neue Form; Deko folgt dem Boden.
 // Geänderte Deko löst sich in einem Rauschmuster auf, während die neue an denselben Stellen erscheint.
 let morphs = [];
 const morphNow = () => detailUniforms.uMorphT.value;
@@ -641,6 +641,21 @@ function morphCell(oldG, newG, delay) {
     aM[i * 3 + 1] = start; aM[i * 3 + 2] = 1;
   }
   const terMoves = maxDy > 2e-3 || maxDn > 0.03;
+  // Grundfarbe und Oberfläche (weiche Übergänge zum neuen Nachbarn): von der gerade sichtbaren zur neuen
+  const oG = oT.geometry.attributes, nG = nT.geometry.attributes;
+  const nC = nG.color.array, nD = nG.aDet.array, oC = oG.color.array, oD = oG.aDet.array;
+  const oMC = oG.aMorphC?.array, oMD = oG.aMorphD?.array, kO = oMC ? morphK(oG.aMorph.array[1]) : 1;
+  const aC = new Float32Array(nC), aD = new Float32Array(nD);
+  let maxDc = 0;
+  for (let i = 0; i < top * 3; i++) {
+    aC[i] = oMC ? oMC[i] + (oC[i] - oMC[i]) * kO : oC[i];
+    maxDc = Math.max(maxDc, Math.abs(aC[i] - nC[i]));
+  }
+  for (let i = 0; i < top * 4; i++) {
+    aD[i] = oMD ? oMD[i] + (oD[i] - oMD[i]) * kO : oD[i];
+    maxDc = Math.max(maxDc, Math.abs(aD[i] - nD[i]));
+  }
+  const colMoves = maxDc > 4e-3;
   // Höhenänderung an beliebiger Stelle: nächster Gitterpunkt (Raster mit Kantenlänge eines Dreiecks)
   const cs = 1 / Math.sqrt(top / 18), grid = new Map();
   if (terMoves) for (let i = 0; i < top; i++) {
@@ -664,11 +679,13 @@ function morphCell(oldG, newG, delay) {
   const deco = roleOf(newG, 'deco'), oDeco = roleOf(oldG, 'deco');
   const decoSame = deco && oDeco && sameArray(deco.geometry.attributes.position.array, oDeco.geometry.attributes.position.array)
     && sameArray(deco.geometry.attributes.color.array, oDeco.geometry.attributes.color.array);
-  if (!terMoves && (decoSame || (!deco && !oDeco))) return;
+  if (!terMoves && !colMoves && (decoSame || (!deco && !oDeco))) return;
   const rec = { g: newG, end: start + detailUniforms.uMorphDur.value, ter: null, deco: null, oldDeco: null, grass: null };
-  if (terMoves) {
+  if (terMoves || colMoves) {
     nT.geometry.setAttribute('aMorph', new THREE.BufferAttribute(aM, 3));
     nT.geometry.setAttribute('aMorphN', new THREE.BufferAttribute(aN, 3));
+    nT.geometry.setAttribute('aMorphC', new THREE.BufferAttribute(aC, 3));
+    nT.geometry.setAttribute('aMorphD', new THREE.BufferAttribute(aD, 4));
     nT.material = baseMorphMat;
     nT.customDepthMaterial = depthMorphMat;
     nT.userData.noAO = true;
@@ -701,7 +718,7 @@ function morphCell(oldG, newG, delay) {
 function finishMorph(r) {
   if (r.ter) {
     r.ter.material = baseMat; r.ter.customDepthMaterial = undefined; r.ter.userData.noAO = false;
-    r.ter.geometry.deleteAttribute('aMorph'); r.ter.geometry.deleteAttribute('aMorphN');
+    for (const n of ['aMorph', 'aMorphN', 'aMorphC', 'aMorphD']) r.ter.geometry.deleteAttribute(n);
   }
   if (r.deco) {
     r.deco.material = decoMat; r.deco.customDepthMaterial = undefined; r.deco.userData.noAO = false;
@@ -849,7 +866,11 @@ function refreshFrontier() {
   vis.frontier = [ring, fill];
 }
 
-function rebuildAll() {
+// Ganze Welt neu bauen, Schritt für Schritt (liefert den Fortschritt 0..1). Von der Mitte nach außen:
+// beim Laden eines großen Spielstands wächst das Land so sichtbar. Ein neuer Neubau bricht einen laufenden ab.
+let rebuildGen = 0;
+function* rebuildSteps() {
+  const gen = ++rebuildGen;
   for (const o of [...world.children]) { world.remove(o); disposeObj(o); }
   vis.cells.clear(); vis.bps.clear(); vis.supers.clear();
   anims = [];
@@ -857,13 +878,37 @@ function rebuildAll() {
   terrain.invalidate();
   groupSizes = computeGroups();
   spotGen++;
-  for (const c of G.cells.values()) if (c.type != null) setCellVisual(c, false);
-  for (const bp of Object.values(G.blueprints)) {
+  const ring = (c) => Math.abs(c.q) + Math.abs(c.r) + Math.abs(c.q + c.r);
+  const cells = [...G.cells.values()].filter((c) => c.type != null).sort((a, b) => ring(a) - ring(b));
+  const bps = Object.values(G.blueprints);
+  const total = cells.length + bps.length + 1;
+  let n = 0;
+  for (const c of cells) {
+    setCellVisual(c, false);
+    yield ++n / total;
+    if (gen !== rebuildGen) return;
+  }
+  for (const bp of bps) {
     if (bp.done) setSuperVisual(bp, false);
     else setBlueprintVisual(bp);
+    yield ++n / total;
+    if (gen !== rebuildGen) return;
   }
   refreshFrontier();
   rebuildGhost();
+}
+function rebuildAll() {
+  const it = rebuildSteps();
+  while (!it.next().done) { /* alles auf einmal */ }
+}
+const nextFrame = () => new Promise((res) => requestAnimationFrame(() => res()));
+// dasselbe, aber verteilt auf mehrere Bilder (je ~70 ms Arbeit): die Anzeige bleibt flüssig und zeigt den Fortschritt
+async function rebuildAllAsync(progress) {
+  let t0 = performance.now();
+  for (const p of rebuildSteps()) {
+    if (performance.now() - t0 > 70) { progress(p); await nextFrame(); t0 = performance.now(); }
+  }
+  progress(1);
 }
 
 // ---------------- Regeln ----------------
@@ -1839,19 +1884,53 @@ function migrateSave() {
     delete G.blueprints[id];
   }
 }
-function continueSaved(gmode) {
+// Laden: sofort eine Anzeige mit Fortschritt, dann die Welt in Häppchen aufbauen (große Länder brauchen
+// auf Tablets sonst mehrere Sekunden, in denen sich scheinbar nichts tut)
+let loading = false;
+const busy = {
+  show(text) { $('busyText').textContent = text; this.set(0); openOverlay('busy'); document.body.classList.add('is-loading'); },
+  set(p) {
+    $('busyBar').style.transform = `scaleX(${p})`;
+    $('busyPct').textContent = Math.round(p * 100) + ' %';
+    $('busy').querySelector('.progress').setAttribute('aria-valuenow', Math.round(p * 100));
+  },
+  hide() { closeOverlay('busy'); document.body.classList.remove('is-loading'); },
+};
+async function continueSaved(gmode) {
   const s = store.get('hexwelt-save-' + gmode);
-  if (!s) return;
-  deserialize(s, false);
-  upgradeLegacy();
-  applyTheme(getTheme(G.themeId));
-  migrateSave();
-  ghostHex = null;
-  rebuildAll();
-  hud.shownScore = G.score;
-  hud.lastEnergy = null;
-  updateHUD();
-  menu.close();
+  if (!s || loading) return;
+  loading = true;
+  if (auto.on) setAuto(false, true);
+  busy.show(t('loadSave'));
+  // erst die Anzeige zeichnen lassen, dann rechnen
+  await nextFrame();
+  await nextFrame();
+  try {
+    deserialize(s, false);
+    upgradeLegacy();
+    applyTheme(getTheme(G.themeId));
+    migrateSave();
+    ghostHex = null;
+    hud.shownScore = G.score;
+    hud.lastEnergy = null;
+    updateHUD();
+    menu.close();
+    await rebuildAllAsync((p) => busy.set(p));
+  } catch (e) {
+    console.error(e);
+    loading = false;
+    busy.hide();
+    toast(t('loadSaveFail'), 'err');
+    const th = pickRandomTheme();
+    menu.theme = th;
+    newGame('sandbox', th, true);
+    G = null;
+    menu.open();
+    return;
+  }
+  loading = false;
+  perf.acc = perf.n = 0;
+  busy.hide();
   sfx('start');
 }
 function cancelGhost() { autoYield(); ghostHex = null; ghostLocked = false; lockHex = null; rebuildGhost(); }
@@ -2325,7 +2404,11 @@ window.addEventListener('online', () => { onlineState(); toast(t('online')); });
 const clock = new THREE.Clock();
 const perf = { acc: 0, n: 0, fpsAcc: 0, fpsN: 0, fpsT: 0 };
 let time = 0;
+let loadDrawn = 0;
 renderer.setAnimationLoop(() => {
+  // Während ein Spielstand lädt, nur ab und zu ein 3D-Bild (das Land wächst sichtbar) – die Zeit gehört dem Aufbau
+  // (gezählt ab dem Ende des letzten Bildes: auf langsamen Geräten wird so nicht jedes zweite Bild gezeichnet)
+  if (loading && performance.now() - loadDrawn < 400) return;
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, 0.05);
   time += dt;
@@ -2335,7 +2418,8 @@ renderer.setAnimationLoop(() => {
     if (settings.fps) $('fpsBox').textContent = `${t('fps')} ${Math.round(perf.fpsN / perf.fpsAcc)} · ${t('q' + gfx.tierName[0].toUpperCase() + gfx.tierName.slice(1))}`;
     perf.fpsAcc = 0; perf.fpsN = 0;
   }
-  if (time > 4 && rawDt < 0.25 && !document.hidden) { perf.acc += rawDt; perf.n++; }
+  // (nicht während des Ladens: da sind die Bilder absichtlich voll ausgelastet)
+  if (time > 4 && rawDt < 0.25 && !document.hidden && !loading) { perf.acc += rawDt; perf.n++; }
   if (perf.acc > 2.5) {
     const avg = perf.acc / perf.n;
     if (settings.quality === 'auto' && avg > 1 / 42) {
@@ -2393,6 +2477,7 @@ renderer.setAnimationLoop(() => {
     for (const o of vis.hints.children) if (o.isSprite) o.position.y = o.userData.y + (settings.reduceMotion ? 0 : Math.sin(time * 2.5) * 0.05);
   }
   gfx.frame(dt, rig.target, rig.dist);
+  loadDrawn = performance.now();
 });
 
 // ---------------- Start ----------------
