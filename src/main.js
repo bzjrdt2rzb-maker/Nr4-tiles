@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { key, parseKey, hexToWorld, worldToHex, rotate, neighbors, DIRS, edgeAngle, rotateSides } from './hex.js';
 import { Builder, mulberry32, hexBaseGeometry, wedgeSampler, surfaceMaterial, setSurfaceHints, chamferBoxGeometry, setGeoDetail, setMaterialDetail } from './geo.js';
-import { noiseTexture, detailUniforms, waterMaterials, grassMaterial } from './detail.js';
+import { noiseTexture, detailUniforms, waterMaterials, grassMaterial, morphDepthMaterial } from './detail.js';
 import { grassGeometry } from './grass.js';
 import { THEMES, getTheme, pickRandomTheme } from './themes/index.js';
 import { drawPiece } from './ui.js';
@@ -37,6 +37,10 @@ const fx = createFx(scene, camera, renderer);
 const emiUniform = { value: 3.2 };
 const decoMat = surfaceMaterial({ envMapIntensity: 0.9 }, emiUniform, 'deco');
 const baseMat = surfaceMaterial({ side: THREE.DoubleSide, envMapIntensity: 0.9 }, emiUniform, 'terrain');
+// Varianten für weiche Übergänge (nur während ein Feld sich verwandelt)
+const decoMorphMat = surfaceMaterial({ envMapIntensity: 0.9 }, emiUniform, 'deco', true);
+const baseMorphMat = surfaceMaterial({ side: THREE.DoubleSide, envMapIntensity: 0.9 }, emiUniform, 'terrain', true);
+const depthMorphMat = morphDepthMaterial();
 detailUniforms.uNoise.value = noiseTexture(renderer);
 const grassMat = grassMaterial();
 let waterMats = null;
@@ -56,8 +60,8 @@ function applyQuality() {
 let grassNow = 0;
 function applyDetail() {
   const tr = gfx.tier;
-  setMaterialDetail([baseMat, decoMat], tr.detail > 0);
-  baseMat.envMapIntensity = decoMat.envMapIntensity = tr.detail > 0 ? 0.75 : 0.9;
+  setMaterialDetail([baseMat, decoMat, baseMorphMat, decoMorphMat], tr.detail > 0);
+  baseMat.envMapIntensity = decoMat.envMapIntensity = baseMorphMat.envMapIntensity = decoMorphMat.envMapIntensity = tr.detail > 0 ? 0.75 : 0.9;
   let changed = setGeoDetail(tr.detail);
   if (terrain) changed = terrain.setDetail({ n: tr.n, water: tr.water }) || changed;
   if (changed || grassNow !== tr.grass) {
@@ -444,7 +448,8 @@ function refreshAround(changedKeys, animateKeys = new Set()) {
     }
   }
   for (const [n, size] of groupSizes) if (growBucket(before.get(n) || 1) !== growBucket(size)) redo.add(n.slice(0, n.lastIndexOf('|')));
-  for (const k of redo) { const c = G.cells.get(k); if (c && c.type != null) setCellVisual(c, animateKeys.has(k)); }
+  // neue Felder fallen; alle anderen verwandeln sich weich, sobald das neue Teil aufsetzt
+  for (const k of redo) { const c = G.cells.get(k); if (c && c.type != null) setCellVisual(c, animateKeys.has(k), true, animateKeys.size ? 0.18 : 0); }
 }
 
 const uniqueById = (id) => T.uniques.find((u) => u.id === id);
@@ -514,6 +519,7 @@ function makeCellVisual(cell) {
   // Felder im Spiel: Gelände aus der gemeinsamen Höhenfunktion; Vorschaubilder: einfacher Sockel
   const inWorld = !!G && cell.type != null && G.cells.get(key(cell.q, cell.r)) === cell;
   const base = new THREE.Mesh(inWorld ? terrain.cellGeometry(cell) : baseGeometry(cellSides(cell)), baseMat);
+  base.userData.role = 'ter';
   if (inWorld) base.userData.ownGeo = true;
   base.receiveShadow = true;
   base.castShadow = true;
@@ -539,6 +545,7 @@ function makeCellVisual(cell) {
       gm.userData.ownGeo = true;
       gm.userData.noAO = true;   // dünne Halme: sonst schwarze Sprenkel in der Umgebungsverdeckung
       gm.layers.set(1);          // nicht im Spiegelbild (spart Zeit)
+      gm.userData.role = 'grass';
       g.add(gm);
     }
   }
@@ -548,6 +555,7 @@ function makeCellVisual(cell) {
   if (geo) {
     const m = new THREE.Mesh(geo, decoMat);
     m.castShadow = true; m.receiveShadow = true; m.userData.ownGeo = true;
+    m.userData.role = 'deco';
     g.add(m);
   }
   const { x, z } = hexToWorld(cell.q, cell.r);
@@ -555,15 +563,163 @@ function makeCellVisual(cell) {
   return g;
 }
 
-function setCellVisual(cell, animate) {
+// morph: das Feld gab es schon und es ändert sich nur (Nachbar gesetzt, Gruppe gewachsen) -> weich verwandeln
+function setCellVisual(cell, animate, morph = false, delay = 0) {
   const k = key(cell.q, cell.r);
   const old = vis.cells.get(k);
-  if (old) { world.remove(old); disposeObj(old); }
-  if (cell.type == null) { vis.cells.delete(k); return; }
+  if (cell.type == null) {
+    if (old) { endMorphOf(old); world.remove(old); disposeObj(old); }
+    vis.cells.delete(k);
+    return;
+  }
   const g = makeCellVisual(cell);
+  if (old && morph && !animate) morphCell(old, g, delay);
+  if (old) { endMorphOf(old); world.remove(old); disposeObj(old); }
   world.add(g);
   vis.cells.set(k, g);
   if (animate) anims.push({ obj: g, t: 0, dur: 0.62, kind: 'drop' });
+}
+
+// ---------------- Weiche Übergänge ----------------
+// Die ersten 6·N²·3 Eckpunkte des Geländes liegen bei jedem Neubau gleich (terrain.js). Die neue Fläche startet
+// mit den alten Höhen und Normalen und wandert auf der Grafikkarte in die neue Form; Deko folgt dem Boden.
+// Geänderte Deko löst sich in einem Rauschmuster auf, während die neue an denselben Stellen erscheint.
+let morphs = [];
+const morphNow = () => detailUniforms.uMorphT.value;
+function morphK(start) {
+  const k = Math.min(1, Math.max(0, (morphNow() - start) / detailUniforms.uMorphDur.value));
+  return k * k * (3 - 2 * k);
+}
+const roleOf = (g, role) => g.children.find((c) => c.userData.role === role);
+// aktuell sichtbare Höhen und Normalen eines Geländes (auch mitten in einer Verwandlung)
+function shownTerrain(ter) {
+  const geo = ter.geometry, P = geo.attributes.position.array, Nn = geo.attributes.normal.array;
+  const n = P.length / 3, y = new Float32Array(n), nrm = new Float32Array(Nn);
+  const M = geo.attributes.aMorph, MN = geo.attributes.aMorphN;
+  const k = M ? morphK(M.array[1]) : 1;
+  for (let i = 0; i < n; i++) {
+    y[i] = P[i * 3 + 1] + (M ? M.array[i * 3] * (1 - k) : 0);
+    if (MN && k < 1) {
+      let x = MN.array[i * 3] + (Nn[i * 3] - MN.array[i * 3]) * k, yy = MN.array[i * 3 + 1] + (Nn[i * 3 + 1] - MN.array[i * 3 + 1]) * k, z = MN.array[i * 3 + 2] + (Nn[i * 3 + 2] - MN.array[i * 3 + 2]) * k;
+      const l = Math.hypot(x, yy, z) || 1;
+      nrm[i * 3] = x / l; nrm[i * 3 + 1] = yy / l; nrm[i * 3 + 2] = z / l;
+    }
+  }
+  return { y, nrm };
+}
+const sameArray = (a, b) => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 1e-5) return false;
+  return true;
+};
+function morphCell(oldG, newG, delay) {
+  const oT = roleOf(oldG, 'ter'), nT = roleOf(newG, 'ter');
+  if (!oT || !nT) return;
+  const top = nT.geometry.userData.topCount;
+  if (!top || oT.geometry.userData.topCount !== top) return;   // andere Stufe: einfach tauschen
+  const start = morphNow() + delay;
+  const shown = shownTerrain(oT);
+  const P = nT.geometry.attributes.position.array, Nn = nT.geometry.attributes.normal.array;
+  const n = P.length / 3;
+  const aM = new Float32Array(n * 3), aN = new Float32Array(Nn);
+  let maxDy = 0, maxDn = 0;
+  const rim = new Map();
+  const rk = (x, z) => Math.round(x * 2048) + ',' + Math.round(z * 2048);
+  for (let i = 0; i < top; i++) {
+    const dy = shown.y[i] - P[i * 3 + 1];
+    aM[i * 3] = dy; aM[i * 3 + 1] = start; aM[i * 3 + 2] = 1;
+    aN[i * 3] = shown.nrm[i * 3]; aN[i * 3 + 1] = shown.nrm[i * 3 + 1]; aN[i * 3 + 2] = shown.nrm[i * 3 + 2];
+    maxDy = Math.max(maxDy, Math.abs(dy));
+    maxDn = Math.max(maxDn, Math.abs(aN[i * 3] - Nn[i * 3]) + Math.abs(aN[i * 3 + 1] - Nn[i * 3 + 1]) + Math.abs(aN[i * 3 + 2] - Nn[i * 3 + 2]));
+    rim.set(rk(P[i * 3], P[i * 3 + 2]), dy);
+  }
+  // Wände am offenen Rand: oben wie der Rand, unten fest
+  for (let i = top; i < n; i++) {
+    aM[i * 3] = P[i * 3 + 1] > 1e-6 ? rim.get(rk(P[i * 3], P[i * 3 + 2])) || 0 : 0;
+    aM[i * 3 + 1] = start; aM[i * 3 + 2] = 1;
+  }
+  const terMoves = maxDy > 2e-3 || maxDn > 0.03;
+  // Höhenänderung an beliebiger Stelle: nächster Gitterpunkt (Raster mit Kantenlänge eines Dreiecks)
+  const cs = 1 / Math.sqrt(top / 18), grid = new Map();
+  if (terMoves) for (let i = 0; i < top; i++) {
+    const gk = Math.floor(P[i * 3] / cs) + ',' + Math.floor(P[i * 3 + 2] / cs);
+    let a = grid.get(gk); if (!a) grid.set(gk, a = []);
+    a.push(i);
+  }
+  const dyAt = (x, z) => {
+    if (!terMoves) return 0;
+    const gx = Math.floor(x / cs), gz = Math.floor(z / cs);
+    let best = Infinity, dy = 0;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const list = grid.get((gx + a) + ',' + (gz + b));
+      if (list) for (const i of list) {
+        const d = (P[i * 3] - x) ** 2 + (P[i * 3 + 2] - z) ** 2;
+        if (d < best) { best = d; dy = aM[i * 3]; }
+      }
+    }
+    return dy;
+  };
+  const deco = roleOf(newG, 'deco'), oDeco = roleOf(oldG, 'deco');
+  const decoSame = deco && oDeco && sameArray(deco.geometry.attributes.position.array, oDeco.geometry.attributes.position.array)
+    && sameArray(deco.geometry.attributes.color.array, oDeco.geometry.attributes.color.array);
+  if (!terMoves && (decoSame || (!deco && !oDeco))) return;
+  const rec = { g: newG, end: start + detailUniforms.uMorphDur.value, ter: null, deco: null, oldDeco: null, grass: null };
+  if (terMoves) {
+    nT.geometry.setAttribute('aMorph', new THREE.BufferAttribute(aM, 3));
+    nT.geometry.setAttribute('aMorphN', new THREE.BufferAttribute(aN, 3));
+    nT.material = baseMorphMat;
+    nT.customDepthMaterial = depthMorphMat;
+    nT.userData.noAO = true;
+    rec.ter = nT;
+    // Gras erst zeigen, wenn der Boden liegt
+    const gr = roleOf(newG, 'grass');
+    if (gr && maxDy > 0.02) { gr.visible = false; rec.grass = gr; }
+  }
+  const tagDeco = (m, mode, sign) => {
+    const DP = m.geometry.attributes.position.array, cnt = DP.length / 3, a = new Float32Array(cnt * 3);
+    for (let i = 0; i < cnt; i++) { a[i * 3] = sign * dyAt(DP[i * 3], DP[i * 3 + 2]); a[i * 3 + 1] = start; a[i * 3 + 2] = mode; }
+    m.geometry.setAttribute('aMorph', new THREE.BufferAttribute(a, 3));
+    m.material = decoMorphMat;
+    m.customDepthMaterial = depthMorphMat;
+    m.userData.noAO = true;
+  };
+  if (deco && (terMoves || !decoSame)) { tagDeco(deco, decoSame ? 1 : 2, 1); rec.deco = deco; }
+  if (oDeco && !decoSame) {
+    // die alte Deko wandert ins neue Feld und löst sich dort auf (sie gehört jetzt dem neuen Feld)
+    endMorphOf(oldG);
+    oldG.remove(oDeco);
+    if (oDeco.geometry.attributes.aMorph) oDeco.geometry.deleteAttribute('aMorph');
+    tagDeco(oDeco, 3, -1);
+    oDeco.userData.role = 'oldDeco';
+    newG.add(oDeco);
+    rec.oldDeco = oDeco;
+  }
+  morphs.push(rec);
+}
+function finishMorph(r) {
+  if (r.ter) {
+    r.ter.material = baseMat; r.ter.customDepthMaterial = undefined; r.ter.userData.noAO = false;
+    r.ter.geometry.deleteAttribute('aMorph'); r.ter.geometry.deleteAttribute('aMorphN');
+  }
+  if (r.deco) {
+    r.deco.material = decoMat; r.deco.customDepthMaterial = undefined; r.deco.userData.noAO = false;
+    r.deco.geometry.deleteAttribute('aMorph');
+  }
+  if (r.oldDeco) { r.oldDeco.parent?.remove(r.oldDeco); r.oldDeco.geometry.dispose(); }
+  if (r.grass) r.grass.visible = true;
+}
+function endMorphOf(g) {
+  const i = morphs.findIndex((r) => r.g === g);
+  if (i < 0) return;
+  finishMorph(morphs[i]);
+  morphs.splice(i, 1);
+}
+function updateMorphs(dt) {
+  detailUniforms.uMorphT.value += dt;
+  detailUniforms.uMorphDur.value = settings.reduceMotion ? 0.35 : 0.75;
+  if (!morphs.length) return;
+  const now = morphNow();
+  morphs = morphs.filter((r) => { if (now < r.end) return true; finishMorph(r); return false; });
 }
 
 function makeBlueprintVisual(bp) {
@@ -695,6 +851,7 @@ function rebuildAll() {
   for (const o of [...world.children]) { world.remove(o); disposeObj(o); }
   vis.cells.clear(); vis.bps.clear(); vis.supers.clear();
   anims = [];
+  morphs = [];
   terrain.invalidate();
   groupSizes = computeGroups();
   spotGen++;
@@ -2080,6 +2237,7 @@ renderer.setAnimationLoop(() => {
   let gdt = dt;
   if (hitstop > 0) { hitstop -= dt; gdt = 0; }
   updateAnims(gdt);
+  updateMorphs(dt);
   fx.update(gdt);
   if (ambient) ambient.update(dt, rig.target, Math.max(1, rig.dist / 22));
   detailUniforms.uTime.value += dt * (settings.reduceMotion ? 0.3 : 1);
@@ -2160,4 +2318,5 @@ window.hexwelt = {
   score: (q, r, rot) => (G ? scorePlacement(G.queue[0], q, r, rot) : null),
   thumbs: () => thumbs,
   terrain: () => terrain,
+  morphs: () => morphs.length,
 };

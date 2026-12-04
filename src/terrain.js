@@ -328,7 +328,11 @@ export function createTerrain(env) {
           }
         }
       }
-      // Wand am offenen Rand
+    }
+    // Wände am offenen Rand – nach allen Oberflächen-Dreiecken, damit die ersten 6·N²·3 Eckpunkte
+    // bei jedem Neubau dieselbe Reihenfolge haben (main.js verwandelt so alte in neue Höhen)
+    const topCount = pos.length / 3;
+    for (let i = 0; i < 6; i++) {
       if (open[i]) {
         const info = env.info(sides[i]);
         const side = col(info.side), lowC = col(info.side).clone().multiplyScalar(0.62);
@@ -359,6 +363,7 @@ export function createTerrain(env) {
     g.setAttribute('aSurf', new THREE.Float32BufferAttribute(srf, 3));
     g.setAttribute('aDet', new THREE.Float32BufferAttribute(detArr, 4));
     g.setAttribute('aWet', new THREE.Float32BufferAttribute(wetArr, 1));
+    g.userData.topCount = topCount;
     g.computeVertexNormals();
     if (realWater) smoothNormals(g, verts, topIds, home, o);
     if (wPos.length) {

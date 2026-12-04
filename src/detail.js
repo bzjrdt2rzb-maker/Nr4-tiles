@@ -70,7 +70,62 @@ export const detailUniforms = {
   // Wasser: Höhe der Wasserfläche, Farbe (Niedrig/Mittel), Spiegelbild (Hoch/Ultra, siehe render.js)
   uWaterLevel: { value: 0.1 }, uWaterCol: { value: new THREE.Color('#3d79b0') },
   uRefl: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflOn: { value: 0 },
+  // weiche Übergänge beim Neubau eines Feldes (Sekunden in echter Zeit, siehe main.js)
+  uMorphT: { value: 0 }, uMorphDur: { value: 0.75 },
 };
+
+// ---------- Weiche Übergänge (alle Stufen) ----------
+// aMorph = (dy, Startzeit, Art): Art 1 = Höhe wandert von alt nach neu, 2 = neue Deko erscheint, 3 = alte Deko verschwindet.
+// Erscheinen/Verschwinden ergänzen sich genau (gleiches Rauschmuster), dazwischen gibt es weder Lücke noch Doppelbild.
+export const MORPH_VERT_PARS = `
+#ifdef MORPH
+attribute vec3 aMorph;
+uniform float uMorphT;
+uniform float uMorphDur;
+varying float vMorphK;
+varying float vMorphMode;
+varying vec3 vMorphP;
+float morphK() { float k = clamp((uMorphT - aMorph.y) / uMorphDur, 0.0, 1.0); return k * k * (3.0 - 2.0 * k); }
+#endif`;
+export const MORPH_VERT_MAIN = `
+#ifdef MORPH
+  vMorphK = morphK();
+  vMorphMode = aMorph.z;
+  vMorphP = position;
+  transformed.y += aMorph.z > 2.5 ? aMorph.x * vMorphK : aMorph.x * (1.0 - vMorphK);
+#endif`;
+export const MORPH_FRAG_PARS = `
+#ifdef MORPH
+uniform sampler2D uMorphNoise;
+varying float vMorphK;
+varying float vMorphMode;
+varying vec3 vMorphP;
+#endif`;
+export const MORPH_FRAG_MAIN = `
+#ifdef MORPH
+  if (vMorphMode > 1.5) {
+    // nur nach Lage am Boden: ein Baum oder Haus wechselt als Ganzes, die Felder nacheinander wie eine Welle
+    float mN = texture2D(uMorphNoise, vMorphP.xz * 0.55 + 0.31).r;
+    float mT = vMorphK * 1.1 - 0.05;
+    if (vMorphMode < 2.5 ? mN > mT : mN <= mT) discard;
+  }
+#endif`;
+export function morphUniforms(sh) {
+  Object.assign(sh.uniforms, { uMorphT: detailUniforms.uMorphT, uMorphDur: detailUniforms.uMorphDur, uMorphNoise: detailUniforms.uNoise });
+}
+// Schatten verwandelnder Felder: dieselbe Höhenverschiebung im Tiefenbild der Sonne
+export function morphDepthMaterial() {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.defines = { MORPH: '' };
+  m.onBeforeCompile = (sh) => {
+    morphUniforms(sh);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>${MORPH_VERT_PARS}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>${MORPH_VERT_MAIN}`);
+  };
+  m.customProgramCacheKey = () => 'depth-morph';
+  return m;
+}
 
 // Bump-Mapping ohne Texturkoordinaten (Mikkelsen 2010): Höhe h in Welteinheiten, Normale im Kameraraum
 const PERTURB = `
@@ -109,9 +164,16 @@ export function patchTerrain(sh) {
     .replace('#include <common>', `#include <common>${VERT_PARS}
 attribute float aWet;
 varying float vWet;
+#ifdef MORPH
+attribute vec3 aMorphN;
+#endif
 #ifdef DETAIL
 attribute vec4 aDet;
 varying vec4 vDet;
+#endif`)
+    .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+#ifdef MORPH
+  objectNormal = normalize(mix(aMorphN, objectNormal, morphK()));
 #endif`)
     .replace('#include <project_vertex>', `#include <project_vertex>${VERT_MAIN}
   vWet = aWet;

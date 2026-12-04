@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { edgeAngle } from './hex.js';
-import { patchTerrain, patchDeco, detailUniforms } from './detail.js';
+import { patchTerrain, patchDeco, detailUniforms, morphUniforms, MORPH_VERT_PARS, MORPH_VERT_MAIN, MORPH_FRAG_PARS, MORPH_FRAG_MAIN } from './detail.js';
 
 // smooth: weiche Normalen (runde Körper), sonst eine Normale je Dreieck (Facetten)
 function prep(g, smooth = false) {
@@ -164,16 +164,20 @@ export class Builder {
 
 // Standard-Material, das Rauheit/Metall/Leuchten aus den Eckpunkten liest.
 // kind 'terrain' | 'deco': welcher Detail-Shader (detail.js) in den Stufen Hoch/Ultra dazukommt
-export function surfaceMaterial(opts = {}, emiUniform = { value: 3 }, kind = 'deco') {
+// morph: Variante für weiche Übergänge (MORPH, siehe detail.js) – nur solange ein Feld sich verwandelt
+export function surfaceMaterial(opts = {}, emiUniform = { value: 3 }, kind = 'deco', morph = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, ...opts });
+  if (morph) m.defines = { MORPH: '' };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uEmi = emiUniform;
     sh.uniforms.uNoise = detailUniforms.uNoise;
+    morphUniforms(sh);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aSurf;\nvarying vec3 vSurf;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;');
+      .replace('#include <common>', '#include <common>\nattribute vec3 aSurf;\nvarying vec3 vSurf;' + MORPH_VERT_PARS)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;' + MORPH_VERT_MAIN);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSurf;\nuniform float uEmi;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSurf;\nuniform float uEmi;' + MORPH_FRAG_PARS)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>' + MORPH_FRAG_MAIN)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vSurf.x;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = vSurf.y;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vSurf.z * uEmi;')
@@ -186,7 +190,7 @@ export function surfaceMaterial(opts = {}, emiUniform = { value: 3 }, kind = 'de
         #endif`);
     if (kind === 'terrain') patchTerrain(sh); else patchDeco(sh);
   };
-  m.customProgramCacheKey = () => 'surf-' + kind;
+  m.customProgramCacheKey = () => 'surf-' + kind + (morph ? '-m' : '');
   return m;
 }
 // Detail-Shader an- oder ausschalten (baut die Shader neu)
