@@ -47,7 +47,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 const ridge = (x, z) => { const n = 1 - Math.abs(vnoise(x, z) * 2 - 1); return n * n; };
 // Gipfelfeld 0..1: auf einem verzerrten Gitter sitzt je ein Gipfel mit eigener Höhe; dazwischen liegen Sättel.
 // Der höchste Beitrag zählt, so entstehen einzelne Spitzen statt eines einzigen Kegels.
-const PEAK_S = 1.45;
+const PEAK_S = 1.35;
 function peaks(x, z) {
   const gx = x / PEAK_S, gz = z / PEAK_S, i0 = Math.floor(gx), j0 = Math.floor(gz);
   let best = 0;
@@ -57,7 +57,7 @@ function peaks(x, z) {
     const d = Math.hypot(gx - px, gz - pz) / rr;
     if (d >= 1) continue;
     const f = 1 - d * d;
-    best = Math.max(best, hv * f * Math.sqrt(f));   // weite Flanke, deutlicher Gipfel
+    best = Math.max(best, hv * f * f * (1.45 - 0.45 * f));   // schroffe Flanken, spitzer Gipfel
   }
   return Math.min(1, best);
 }
@@ -233,12 +233,12 @@ export function createTerrain(env) {
     const hm = HM * (1 + 1.1 * g), lam = LAMBDA * (1 + 0.35 * g);
     let e = hm * (1 - Math.exp(-d / lam)) * smooth(0, 0.22, d);
     // Zwischengipfel: im Inneren des Gebirges hebt das Gipfelfeld einzelne Spitzen heraus und senkt Sättel ab
-    const k = (0.3 + 0.42 * g) * smooth(0.2, 1.0, d);
-    e *= (1 - k) + k * (0.38 + 0.92 * peaks(x + 17.3, z - 4.1));
+    const k = (0.36 + 0.46 * g) * smooth(0.2, 1.0, d);
+    e *= (1 - k) + k * (0.32 + 1.02 * peaks(x + 17.3, z - 4.1));
     e *= 0.84 + 0.32 * fbm(x * 0.55 + 3.1, z * 0.55 - 1.3);
     e += 0.22 * (vnoise(x * 2.3, z * 2.3) - 0.5) * smooth(0.12, 0.6, d);
     // feinere Stufen: Grate und Rinnen (das feinere Netz kann sie darstellen)
-    if (realWater) e += ((ridge(x * 1.6 + 1.3, z * 1.6 - 0.7) - 0.42) * 0.34 + (ridge(x * 3.1 - 2.1, z * 3.1 + 0.4) - 0.42) * (N > 12 ? 0.1 : 0.05)) * smooth(0.12, 0.7, d) * (0.45 + 0.55 * Math.min(1, e / hm)) * (1 + 0.6 * g);
+    if (realWater) e += ((ridge(x * 1.6 + 1.3, z * 1.6 - 0.7) - 0.42) * 0.42 + (ridge(x * 3.1 - 2.1, z * 3.1 + 0.4) - 0.42) * (N > 12 ? 0.1 : 0.05)) * smooth(0.12, 0.7, d) * (0.45 + 0.55 * Math.min(1, e / hm)) * (1 + 0.6 * g);
     return Math.max(0, e);
   }
 
