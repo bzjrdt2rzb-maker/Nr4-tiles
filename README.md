@@ -10,13 +10,15 @@ Ein 3D-Hex-Aufbauspiel für den Browser (Three.js, keine Build-Schritte). Spielb
 - **Halbe Felder:** Viele Felder sind geteilt (3/3, 2/4, 1/5 – z. B. halb Wald, halb Dorf). Jede Seite zählt für sich.
 - **Zusammenwachsen:** Gleiche Nachbarn werden verbunden (Bergketten, Waldränder, Wege, Zäune). Felder, die rundum von ihrer Art umgeben sind, werden zum Kern einer großen Landschaft (Gebirge, Urwald, Stadt, Fjord, Blumenwiese, Schneefeld) – mit eigener Optik und 3 Extrapunkten.
 - **Endloser Stapel:** unbegrenzt viele Teile, immer ein einzelnes Feld (nur Baupläne sind größer), drehbar in 60°-Schritten. Joker passen sich jeder Nachbarseite an.
-- **Baupläne:** kommen selten im Stapel (höchstens 2 offen). Mit der verlangten Feldart gefüllt entsteht eine von 24 Speziallandschaften. Halbe Felder zählen, wenn die verlangte Art darauf vorkommt. Bauplan-Felder, in die das aktuelle Teil passt, pulsieren groß; die anderen werden blass.
+- **Baupläne:** kommen selten im Stapel (höchstens 2 offen). Mit der verlangten Feldart gefüllt entsteht eine von 36 Speziallandschaften (sechs je Feldart). Halbe Felder zählen, wenn die verlangte Art darauf vorkommt. Bauplan-Felder, in die das aktuelle Teil passt, pulsieren groß; die anderen werden blass.
 - **Einzigartige Felder:** Belohnung bei Punkte-Meilensteinen (ohne Werbung). Kanten zur Lieblings-Feldart zählen doppelt oder dreifach.
 - **Gelände:** Ufer sind abgerundet, Wasser liegt tiefer. Benachbarte Berge verschmelzen zu einem durchgehenden Gebirge mit Schneegipfeln. Je größer eine zusammenhängende Gruppe aus Wald, Dorf oder Gebirge ist, desto höher und breiter wachsen Bäume, Häuser und Gipfel.
 - **Beste Plätze und optimale Drehung:** Ohne Vorschau leuchten die Plätze, die mit dem aktuellen Teil die meisten Punkte bringen, golden (mit Punktzahl; abschaltbar in den Optionen). Wer einen goldenen Platz wählt, bekommt das Teil gleich in der besten Drehung. Doppeltippen bzw. Doppelklick auf die Vorschau (oder Taste T) dreht das Teil optimal.
+- **Weiche Übergänge:** Setzt man ein Teil, verwandelt sich das Gelände der Nachbarn fließend (Ufer wandern, Berge wachsen, Bäume und Häuser blenden ein und aus), statt umzuspringen.
+- **Auto-Bau:** Der Knopf „Auto“ lässt das Spiel selbst bauen: Es zeigt kurz den besten Platz in bester Drehung und setzt dann (Tempo 1×, 2× oder 4×). Pause jederzeit über denselben Knopf, Taste P oder Back am Controller – jede eigene Eingabe (Drehen, Tippen, Setzen) übernimmt ebenfalls. Einzigartige Felder werden selbst eingesammelt; Menü und Spielende halten an.
 - **Sammlung:** alle gebauten Speziallandschaften und gefundenen einzigartigen Felder mit 3D-Vorschau.
 - **Modi:** Sandbox (frei, mit Rückgängig) und Highscore (jedes Teil kostet Energie, gute Platzierungen laden auf).
-- **Länder:** werden beim Start zufällig gewählt. Aktuell: Skandinavien – Sommer mit Wiesen, Wäldern, falunroten Dörfern mit Wegen, Seen und Fjorden, Gebirge mit Schneegipfeln und Schneefeldern. Speziallandschaften zeigen Kultur aus dem Norden (Stabkirche, Mittsommerfest, Langschiffe, Sauna, Schiffssetzung, Nordlicht-Camp der Samen u. a.).
+- **Länder:** werden beim Start zufällig gewählt. Aktuell: Skandinavien – Sommer mit Wiesen, Wäldern, falunroten Dörfern mit Wegen, Seen und Fjorden, Gebirge mit Schneegipfeln und Schneefeldern. Speziallandschaften zeigen Kultur aus dem Norden (Stabkirche, Mittsommerfest, Langschiffe, Sauna, Schiffssetzung, Nordlicht-Camp der Samen, Hanseviertel, Fjordbrücke, Bockwindmühlen, Fjordpferde u. a.).
 
 ## Starten
 Am Handy: Seite öffnen, dann Teilen und „Zum Home-Bildschirm“. Hexwelt startet dann wie eine App und läuft nach dem ersten Laden auch offline.
@@ -35,12 +37,13 @@ Alle Tasten lassen sich in den Optionen neu belegen.
 | Abbrechen | Knopf mit Kreuz | Knopf mit Kreuz | Rücktaste | B |
 | Rückgängig (Sandbox) | Knopf | Strg+Z | Z | Y |
 | Kamera (weit rauszoomen möglich) | nur mit zwei Fingern: ziehen, spreizen, drehen | ziehen, Mausrad, Q/E | W A S D, Q/E, +/- | rechter Stick, LT/RT |
+| Auto-Bau an/aus | Knopf „Auto“ (daneben Tempo) | Knopf „Auto“ | P | Back |
 | Menü / Pause | Menüknopf | – | Esc | Start |
 
 In Menüs: Pfeiltasten oder Steuerkreuz bewegen den Fokus, Enter oder A bestätigt, Esc oder B geht zurück, LB/RB wechseln die Reiter.
 
 ## Optionen
-- **Grafik:** Automatisch, Niedrig, Mittel, Hoch, Ultra. Niedrig und Mittel bleiben schlicht (Low-Poly, schnell auf Handys), mit runder Uferlinie. Hoch und Ultra sind auf Realismus ausgelegt:
+- **Grafik:** Automatisch, Niedrig, Mittel, Hoch, Ultra. Niedrig und Mittel bleiben schlicht (Low-Poly, schnell auf Handys), mit runder Uferlinie, Wellen-Glanz und Tiefenverlauf im Wasser. Hoch und Ultra sind auf Realismus ausgelegt:
   - Gelände mit feinerem Netz (12 bzw. 16 Unterteilungen), weicher Schattierung und prozeduralen Oberflächen: Gras mit trockenen und satten Stellen, Fels mit Graten und Flechten (dreiachsig projiziert), Sand und Kies am Ufer, Erde und Kiesel im Dorf, Schnee.
   - Echtes Wasser: eigene Wasserfläche über einem Seegrund. Echtes Spiegelbild der Landschaft (Berge, Bäume, Häuser), von den Wellen verzerrt. Licht wird je nach Tiefe und Blickwinkel geschluckt (flach klar, tief dunkelblau), Lichtnetz (Kaustik) am Grund, nasser Sand an der Wasserlinie, Sonnenglitzern und Schaumlinien, die ans Ufer laufen.
   - Grashalme, die sich im Wind wiegen (Ultra: doppelt so dicht), Nadelbäume mit Zweig-Etagen, Laubkronen mit Beulen, runde Stämme, unregelmäßige Felsen, Holzverschalung an Hauswänden.

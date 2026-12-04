@@ -169,7 +169,7 @@ button { font: inherit; color: inherit; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.err { border-color: rgb(251 113 133 / 0.6); }
 .toast .i { color: var(--gold-300); }
-body.coaching .toast { bottom: calc(6.25rem + var(--coach-h, 8rem) + 0.75rem + env(safe-area-inset-bottom)); }
+body.coaching:not(.auto-on) .toast { bottom: calc(6.25rem + var(--coach-h, 8rem) + 0.75rem + env(safe-area-inset-bottom)); }
 
 .banner { position: fixed; left: 50%; top: 30%; z-index: 9; transform: translate(-50%, -50%); opacity: 0; pointer-events: none; display: flex; align-items: center; gap: var(--s3);
   padding: var(--s3) var(--s5) var(--s3) var(--s3); border-radius: var(--r-xl); max-width: calc(100vw - 2rem);

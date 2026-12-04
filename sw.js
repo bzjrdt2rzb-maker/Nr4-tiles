@@ -1,5 +1,5 @@
 // Offline-Unterstützung: erst Netz (immer aktuell), sonst Zwischenspeicher
-const CACHE = 'hexwelt-v7';
+const CACHE = 'hexwelt-v8';
 const CORE = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'src/main.js', 'src/hex.js', 'src/geo.js', 'src/ui.js', 'src/icons.js', 'src/settings.js', 'src/i18n.js', 'src/audio.js',
   'src/render.js', 'src/fx.js', 'src/thumbs.js', 'src/screens.js', 'src/terrain.js', 'src/detail.js', 'src/grass.js', 'src/themes/index.js', 'src/themes/skandinavien.js'];

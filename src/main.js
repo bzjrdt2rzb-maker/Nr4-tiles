@@ -1064,7 +1064,11 @@ function tryPlace() {
   if (G.mode === 'score' && G.energy <= 0) gameOver();
   else {
     save();
-    if (reward) setTimeout(() => showRewardCard(reward), landmark ? 2200 : 600);
+    if (reward) {
+      setTimeout(() => showRewardCard(reward), landmark ? 2200 : 600);
+      // Auto-Bau: auf die Belohnungskarte warten, statt das neue Feld schon vorher zu setzen
+      if (auto.on) auto.wait = Math.max(auto.wait, landmark ? 2.5 : 0.9);
+    }
   }
 }
 
@@ -1441,7 +1445,7 @@ function hintLabel(n) {
 }
 // Hervorhebung zeigen, solange noch keine Vorschau festgelegt ist
 function hintsWanted() {
-  if (!G || G.over || !settings.hints) return false;
+  if (!G || G.over || !settings.hints || auto.on) return false;
   if (!ghostHex) return true;
   return lastPointerType === 'mouse' && !ghostLocked;
 }
