@@ -550,12 +550,12 @@ function decoRock(b, c) {
     else { const s = 0.1 + rng() * 0.1; b.add('rock', pick(rng, ['#cbbfa8', '#bcb09a', '#d8cdb5']), x, g.h - 0.02, z, s, s * 0.8, s, rng() * 6); }
   }
   // Hänge neben Lavendel blühen, neben dem Hain wachsen Oliven und Pinien hinauf
-  for (let i = 0; i < count(c, 8); i++) {
+  for (let i = 0; i < count(c, 16); i++) {
     const [x, z] = c.raw();
-    const lv = nearType(c, x, z, ['lavender']), ol = nearType(c, x, z, ['olive']);
+    const lv = nearType(c, x, z, ['lavender']), ol = nearType(c, x, z, ['olive', 'wheat']);
     if (rng() > Math.max(lv, ol)) continue;
     const g = c.ground(x, z);
-    if (g.e > 1.2 || g.s > 0.05) continue;
+    if (g.e > 1.6 || g.s > 0.05) continue;
     if (lv >= ol) { b.add('sphere', pick(rng, LAV), x, g.h + 0.01, z, 0.15, 0.09, 0.13, rng() * 6); b.add('sphere', pick(rng, LAV_TOP), x, g.h + 0.06, z, 0.1, 0.05, 0.09); }
     else if (rng() < 0.6) oliveTree(b, x, g.h - 0.02, z, 0.5 + rng() * 0.15, rng);
     else stonePine(b, x, g.h - 0.02, z, 0.42 + rng() * 0.1, rng);
@@ -1595,7 +1595,7 @@ export default {
   start: ['wheat', 'olive', 'village', 'wheat', 'sea', 'rock', 'lavender'],
   waterType: 'sea',
   mountainType: 'rock',
-  relief: { low: '#959763', rock: '#bdb09a', dark: '#968873', snow: '#d4c9b4', wet: '#6f6656', flower: '#8a74ae' },
+  relief: { low: '#959763', rock: '#bdb09a', dark: '#968873', snow: '#d4c9b4', wet: '#56503f', flower: '#7f63b0', lush: '#76883e' },
   // Gebirge passt sich den Nachbarn an: grüne Hänge neben Hain und Feld, nasser Fels am Meer, Lavendel an den Hängen
   affinity: { olive: 'green', wheat: 'green', sea: 'wet', lavender: 'flower' },
   shore: '#d8c391',

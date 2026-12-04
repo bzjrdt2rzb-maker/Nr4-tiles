@@ -212,7 +212,7 @@ export function nearType(c, x, z, types) {
     const hit = types.includes(t) ? 1 : types.includes(own) ? 0.8 : 0;
     if (!hit) continue;
     const d = 0.866 - (x * Math.cos(EDGE_ANG[i]) + z * Math.sin(EDGE_ANG[i]));
-    const t01 = Math.max(0, Math.min(1, (0.8 - d) / 0.75));
+    const t01 = Math.max(0, Math.min(1, (1.15 - d) / 1.05));
     best = Math.max(best, hit * t01 * t01 * (3 - 2 * t01));
   }
   return best;

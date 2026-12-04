@@ -134,8 +134,9 @@ export function createTerrain(env) {
   // Einfluss der Umgebung auf das Gebirge: welche Feldarten liegen in der Nähe (Radius ~0,8)?
   // env.affinity: { Feldart: 'snow' | 'green' | 'wet' | 'flower' } -> Anteile 0..1 je Wirkung
   const AFF_K = [];
-  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2; AFF_K.push([Math.cos(a) * 0.45, Math.sin(a) * 0.45]); }
-  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + 0.1; AFF_K.push([Math.cos(a) * 0.85, Math.sin(a) * 0.85]); }
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2; AFF_K.push([Math.cos(a) * 0.5, Math.sin(a) * 0.5]); }
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + 0.1; AFF_K.push([Math.cos(a) * 0.95, Math.sin(a) * 0.95]); }
+  for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2 + 0.33; AFF_K.push([Math.cos(a) * 1.35, Math.sin(a) * 1.35]); }
   const affCache = new Map();
   const NO_AFF = { snow: 0, green: 0, wet: 0, flower: 0 };
   function affinityAt(x, z) {
@@ -152,7 +153,7 @@ export function createTerrain(env) {
       const f = env.affinity[t];
       if (f) v[f]++;
     }
-    if (n) for (const f in v) v[f] = Math.min(1, (v[f] / n) * 2.3);
+    if (n) for (const f in v) v[f] = Math.min(1, (v[f] / n) * 3.2);
     affCache.set(k, v);
     return v;
   }
@@ -165,12 +166,14 @@ export function createTerrain(env) {
     const sn = smooth(snowLine - 0.16, snowLine + 0.1, e) * smooth(0.34 - 0.26 * A.snow, 0.58 - 0.32 * A.snow, up);
     const wet = A.wet * smooth(1.0, 0.1, e);
     // auch steile Hänge: bemoost und bewachsen neben Wald/Wiese, nass und moosig am Wasser, blühend neben Lavendel
-    const low = smooth(1.5, 0.3, e);
-    const moss = Math.min(1, green + 0.8 * A.green * low + 0.4 * wet);
+    const low = smooth(1.9, 0.3, e);
+    const moss = Math.min(1, green + A.green * low * 1.1 + 0.5 * wet);
     out.copy(col(relief.rock)).lerp(col(relief.dark), steep);
-    if (wet && relief.wet) out.lerp(col(relief.wet), 0.9 * wet);
+    if (wet && relief.wet) out.lerp(col(relief.wet), Math.min(1, 1.1 * wet));
     out.lerp(col(relief.low), moss);
-    if (A.flower && relief.flower) out.lerp(col(relief.flower), Math.min(0.85, A.flower * Math.max(green, 0.75 * low)));
+    // neben Wald/Wiese kräftiges Grün statt blasser Bergwiese
+    if (A.green && relief.lush) out.lerp(col(relief.lush), Math.min(0.9, A.green * low * 1.1));
+    if (A.flower && relief.flower) out.lerp(col(relief.flower), Math.min(0.92, A.flower * Math.max(green, low) * 1.15));
     out.lerp(col(relief.snow), sn).multiplyScalar(jit * (1 - 0.22 * wet));
     return { sn, det: [moss * 0.7, (1 - moss * 0.7) * (1 - sn), 0.25 * wet * (1 - sn), sn] };
   }
@@ -492,7 +495,7 @@ export function createTerrain(env) {
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       const up = Math.abs(ny) / Math.hypot(nx, ny, nz);
       const A = affinityAt(cx, cz);
-      const snowLine = 1.35 + 0.45 * (vnoise(cx * 1.7, cz * 1.7) - 0.5) - 1.5 * A.snow + 0.6 * A.green;
+      const snowLine = 1.35 + 0.45 * (vnoise(cx * 1.7, cz * 1.7) - 0.5) - 1.7 * A.snow + 0.7 * A.green;
       if (realWater) {
         const R = reliefMix(e, up, snowLine, A, jit, tmp);
         return { mul, rc: tmp.clone(), rough: rough0 + (0.9 - rough0) * R.sn, det: R.det, mt: 1 };
@@ -602,7 +605,7 @@ export function createTerrain(env) {
         if (topIds[t + 4] && v.s < 0.05) {
           const wx = o.x + v.x, wz = o.z + v.z, e = v.e;
           const A = affinityAt(wx, wz);
-          const snowLine = 1.35 + 0.45 * (vnoise(wx * 1.7, wz * 1.7) - 0.5) - 1.5 * A.snow + 0.6 * A.green;
+          const snowLine = 1.35 + 0.45 * (vnoise(wx * 1.7, wz * 1.7) - 0.5) - 1.7 * A.snow + 0.7 * A.green;
           const jit = 0.95 + vnoise(wx * 9.1, wz * 9.1) * 0.1;
           const R = reliefMix(e, up, snowLine, A, jit, mc);
           const sn = R.sn, D4 = R.det;

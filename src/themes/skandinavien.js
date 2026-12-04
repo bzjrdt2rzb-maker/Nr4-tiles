@@ -381,13 +381,16 @@ function decoRock(b, c) {
     else { const s = 0.1 + rng() * 0.1; b.add('rock', rng() < wa ? pick(rng, ['#5f6a5c', '#566152']) : pick(rng, ['#8a9099', '#7d848c', '#9aa1a9']), x, g.h - 0.02, z, s, s * 0.8, s, rng() * 6); }
   }
   // am Waldrand wächst der Wald den Hang hinauf, neben Wiese einzelne Birken
-  for (let i = 0; i < count(c, 8); i++) {
+  for (let i = 0; i < count(c, 16); i++) {
     const [x, z] = c.raw();
-    const fo = nearType(c, x, z, ['forest']), me = nearType(c, x, z, ['meadow']);
-    if (rng() > Math.max(fo, 0.6 * me)) continue;
+    const fo = nearType(c, x, z, ['forest']), me = nearType(c, x, z, ['meadow']), sn = nearType(c, x, z, ['snow']);
     const g = c.ground(x, z);
-    if (g.e > 1.3 || g.s > 0.05) continue;
-    if (fo >= me) pine(b, x, g.h - 0.03, z, 0.36 + rng() * 0.22, rng, GREENS, g.e > 1.0 ? '#f2f6fa' : null);
+    if (g.s > 0.05) continue;
+    // Schneewehen und Schneefelder auch weit unten
+    if (rng() < sn * 0.8 && g.e < 1.6) { b.add('puff', '#eef2f6', x, g.h - 0.03, z, 0.3, 0.08, 0.24, rng() * 6); continue; }
+    if (rng() > Math.max(fo, 0.75 * me)) continue;
+    if (g.e > 1.6) continue;
+    if (fo >= me) pine(b, x, g.h - 0.03, z, 0.36 + rng() * 0.25, rng, GREENS, g.e > 1.1 || rng() < sn ? '#f2f6fa' : null);
     else birch(b, x, g.h - 0.03, z, 0.4 + rng() * 0.15, rng);
   }
   if (c.frac === 1) {
@@ -2098,7 +2101,7 @@ export default {
   // Gelände: Wasser liegt tiefer, Berge wachsen als zusammenhängendes Relief (terrain.js)
   waterType: 'water',
   mountainType: 'rock',
-  relief: { low: '#77895a', rock: '#868d94', dark: '#61676e', snow: '#eef3f8', wet: '#4c5458', flower: '#7f6aa6' },
+  relief: { low: '#77895a', rock: '#868d94', dark: '#61676e', snow: '#eef3f8', wet: '#3b4642', flower: '#7f6aa6', lush: '#4f7f34' },
   // Gebirge passt sich den Nachbarn an: Schnee neben Eis und Schnee, Bergwiesen neben Wiese und Wald, nasser Fels am Wasser
   affinity: { snow: 'snow', meadow: 'green', forest: 'green', water: 'wet' },
   shore: '#bba985',
