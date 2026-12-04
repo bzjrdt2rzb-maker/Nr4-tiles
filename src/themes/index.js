@@ -1,8 +1,9 @@
 // Register aller Länder. Neues Land: Datei wie skandinavien.js anlegen und hier eintragen.
 import skandinavien from './skandinavien.js';
 import mittelmeer from './mittelmeer.js';
+import japan from './japan.js';
 
-export const THEMES = [skandinavien, mittelmeer];
+export const THEMES = [skandinavien, mittelmeer, japan];
 
 // Auch alte Kennungen (z. B. "winter" aus früheren Versionen) finden ihr Land
 export const getTheme = (id) => THEMES.find((t) => t.id === id || t.legacy?.id === id) || THEMES[0];
