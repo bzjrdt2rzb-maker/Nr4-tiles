@@ -8,8 +8,9 @@ import kanada from './kanada.js';
 import schwebend from './schwebend.js';
 import schottland from './schottland.js';
 import niederlande from './niederlande.js';
+import island from './island.js';
 
-export const THEMES = [skandinavien, mittelmeer, japan, wueste, tropen, kanada, schwebend, schottland, niederlande];
+export const THEMES = [skandinavien, mittelmeer, japan, wueste, tropen, kanada, schwebend, schottland, niederlande, island];
 
 // Auch alte Kennungen (z. B. "winter" aus früheren Versionen) finden ihr Land
 export const getTheme = (id) => THEMES.find((t) => t.id === id || t.legacy?.id === id) || THEMES[0];
