@@ -11,8 +11,9 @@ import niederlande from './niederlande.js';
 import island from './island.js';
 import marokko from './marokko.js';
 import australien from './australien.js';
+import kenia from './kenia.js';
 
-export const THEMES = [skandinavien, mittelmeer, japan, wueste, tropen, kanada, schwebend, schottland, niederlande, island, marokko, australien];
+export const THEMES = [skandinavien, mittelmeer, japan, wueste, tropen, kanada, schwebend, schottland, niederlande, island, marokko, australien, kenia];
 
 // Auch alte Kennungen (z. B. "winter" aus früheren Versionen) finden ihr Land
 export const getTheme = (id) => THEMES.find((t) => t.id === id || t.legacy?.id === id) || THEMES[0];
